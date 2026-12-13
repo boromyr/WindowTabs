@@ -206,6 +206,8 @@ type Program() as this =
     /// closing an editor, hides it, shows it and destroys it), and taking the tab away and back
     /// moves and redraws the group twice
     member this.removeUntabableWindows() =
+        // windows destroyed after being hidden left their groups another way
+        hiddenSince.Keys |> Seq.filter (WinUserApi.IsWindow >> not) |> Seq.toList |> List.iter (hiddenSince.Remove >> ignore)
         this.desktop.groups.iter <| fun gi ->
             gi.windows.iter <| fun hwnd ->
                 if this.isTabbableWindow(os.windowFromHwnd(hwnd)) then hiddenSince.Remove(hwnd) |> ignore

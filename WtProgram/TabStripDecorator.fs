@@ -28,7 +28,7 @@ type TabStripDecorator(group:WindowGroup) as this =
     let dragInfoCell = Cell.create(None)
     let dragPtCell = Cell.create(Pt.empty)
     let mutable lastCaptionColor : Color option = None
-    let mutable lastCaptionRead : (IntPtr * Rectangle * bool) option = None
+    let mutable lastCaptionRead : (IntPtr * Rectangle * bool * bool) option = None
     let mutable captionColorRetry : IDisposable option = None
     let mutable placementRetry : IDisposable option = None
     let mutable placementPending = false
@@ -184,7 +184,7 @@ type TabStripDecorator(group:WindowGroup) as this =
     /// once the window, its title bar or its active state changes.
     member private this.captionColor (hwnd:IntPtr) (titleBar:Rectangle) =
         let pt = Point(titleBar.Right - Dpi.px 2, titleBar.Y + titleBar.Height / 2)
-        let read = Some(hwnd, titleBar, WinUserApi.GetForegroundWindow() = hwnd)
+        let read = Some(hwnd, titleBar, WinUserApi.GetForegroundWindow() = hwnd, FluentTheme.IsSystemLightTheme())
         if read = lastCaptionRead && lastCaptionColor.IsSome then lastCaptionColor.Value
         elif Win32Helper.GetTopLevelWindowFromPoint(pt) = hwnd then
             let color = Win32Helper.GetScreenPixel(pt)
