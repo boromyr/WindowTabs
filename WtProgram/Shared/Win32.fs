@@ -317,6 +317,10 @@ and
 
     member this.iconBig = this.icon IconTypeCodes.ICON_BIG
 
+    /// The icon of the window's class, read without asking the app (never waits).
+    member this.classIcon iconType =
+        Ico.fromHandle(Win32Helper.GetClassIcon(hwnd, iconType)).def(System.Drawing.SystemIcons.Application)
+
     member this.text = Win32Helper.GetWindowText(hwnd)
         
     member this.prevZorder =

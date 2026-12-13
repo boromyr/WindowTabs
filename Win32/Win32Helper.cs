@@ -154,7 +154,9 @@ namespace Bemo
         {
             IntPtr icon;
             if (WinUserApi.SendMessageTimeout(handle, WindowMessages.WM_GETICON, (IntPtr)iconType, IntPtr.Zero,
-                    SendMessageTimeoutFlags.SMTO_ABORTIFHUNG, GetIconTimeoutMs, out icon) == IntPtr.Zero)
+                    // BLOCK: while waiting, this thread must not run the messages sent to it meanwhile
+                    // (the app's own, sent to the tab strip it owns), or the wait goes far past the time limit
+                    SendMessageTimeoutFlags.SMTO_ABORTIFHUNG | SendMessageTimeoutFlags.SMTO_BLOCK, GetIconTimeoutMs, out icon) == IntPtr.Zero)
                 return IntPtr.Zero;
             return icon;
         }
@@ -165,8 +167,13 @@ namespace Bemo
             if (icon == IntPtr.Zero && iconType == IconTypeCodes.ICON_SMALL)
                 icon = SendGetIcon(handle, IconTypeCodes.ICON_SMALL2);
             if (icon == IntPtr.Zero)
-                icon = WinUserApi.GetClassLong(handle, iconType == IconTypeCodes.ICON_SMALL ? ClassLongFieldOffset.GCL_HICONSM : ClassLongFieldOffset.GCL_HICON);
+                icon = GetClassIcon(handle, iconType);
             return icon;
+        }
+        /// The icon of the window's class: read without asking the app, so it never waits.
+        public static IntPtr GetClassIcon(IntPtr handle, int iconType)
+        {
+            return WinUserApi.GetClassLong(handle, iconType == IconTypeCodes.ICON_SMALL ? ClassLongFieldOffset.GCL_HICONSM : ClassLongFieldOffset.GCL_HICON);
         }
         public static String GetWindowText(IntPtr handle)
         {

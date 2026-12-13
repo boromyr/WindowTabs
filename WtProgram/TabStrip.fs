@@ -85,6 +85,8 @@ type TabStrip(monitor:ITabStripMonitor) as this =
                 WindowsExtendedStyles.WS_EX_TOOLWINDOW
             Some(_os.createWindow this.wndProc style styleExe)
         hwndRef := layeredWindowCell.value.Value.hwnd
+        // no fade when the strip shows, hides or moves: it has to follow its window at once
+        _os.windowFromHwnd(layeredWindowCell.value.Value.hwnd).dwmSetAttribute DWMWINDOWATTRIBUTE.DWMWA_TRANSITIONS_FORCEDISABLED 1
         
         isMouseOverExport.init()
 
@@ -414,12 +416,17 @@ type TabStrip(monitor:ITabStripMonitor) as this =
             
     member this.bounds = this.window.bounds
 
+    /// Every cell set redraws the tab strip: set only what changed, and redraw once for all of it
     member this.setPlacement(placement) =
-        showInsideCell.set(placement.showInside)
-        inTitleBarCell.set(placement.inTitleBar)
-        leadingCell.set((placement.leading, placement.leadingColor))
-        sizeCell.set(placement.bounds.size)
-        locationCell.set(placement.bounds.location)   
+        let setIfChanged (cell:Cell<_>) value = if cell.value <> value then cell.set(value)
+        Cell.beginUpdate()
+        try
+            setIfChanged showInsideCell placement.showInside
+            setIfChanged inTitleBarCell placement.inTitleBar
+            setIfChanged leadingCell (placement.leading, placement.leadingColor)
+            setIfChanged sizeCell placement.bounds.size
+            setIfChanged locationCell placement.bounds.location
+        finally Cell.endUpdate()
      
     member this.alpha
         with get() = alphaCell.value
@@ -427,7 +434,7 @@ type TabStrip(monitor:ITabStripMonitor) as this =
 
     member this.visible 
         with get() = visibleCell.value
-        and set(value) = visibleCell.set(value)
+        and set(value) = if visibleCell.value <> value then visibleCell.set(value)
             
     member this.transparent 
         with get() = transparentCell.value

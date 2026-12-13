@@ -149,9 +149,11 @@ type TaskBarButton(info) as this =
         if tabOrder.list <> prevTabOrder.list then
             tabOrder.iter <| fun tabWindow ->  setTabOrder(tabWindow.window.hwnd, IntPtr.Zero)
 
-        invoker.asyncInvoke <| fun() ->
-            let hicon = Services.openIcon("Bemo.ico").Handle
-            taskbar.SetOverlayIcon(this.window.hwnd, hicon, "WindowTabs")
+        if not overlayInitialized then
+            overlayInitialized <- true
+            invoker.asyncInvoke <| fun() ->
+                let hicon = Services.openIcon("Bemo.ico").Handle
+                taskbar.SetOverlayIcon(this.window.hwnd, hicon, "WindowTabs")
        
     member this.tabWindow key = tabWindowsCell.value.find(key).window
 
@@ -225,6 +227,7 @@ type SuperBarPlugin() as this =
     let _taskbar = _os.getTaskbar().Value
 
     let mutable taskbarButton = null
+    let mutable taskbarPending = false
 
     member this.os = _os
     
@@ -315,15 +318,31 @@ type SuperBarPlugin() as this =
                     this.taskbar.SetTabActive(button.tabWindow(tab.GetHashCode().ToString()).hwnd, button.window.hwnd, 0)
                 | _ -> ()
 
-    member this.onForegroundChanged() =
+    /// The taskbar calls wait on Explorer (up to a few hundred ms each round): run them once the
+    /// tab strip has been updated, and once for a burst of changes
+    member this.updateTaskbarLater() =
+        if not taskbarPending then
+            taskbarPending <- true
+            this.invokeAsync <| fun() ->
+                taskbarPending <- false
+                this.syncTaskbarButtons()
+
+    member this.syncTaskbarButtons() =
+        if this.zorder.count = 1 then
+            this.showInTaskbar(this.zorder.head, true)
+        else
+            this.zorder.iter <| fun hwnd -> this.showInTaskbar(hwnd, false)
         this.updateTaskbar()
+
+    member this.onForegroundChanged() =
+        this.updateTaskbarLater()
 
     member this.onAdded(hwnd) =
-        this.updateTaskbar()
+        this.updateTaskbarLater()
 
     member this.onRemoved(hwnd) =
-        this.updateTaskbar()
         this.showInTaskbar(hwnd, true)
+        this.updateTaskbarLater()
             
     member this.onFlash(hwnd, flash) =
         if taskbarButton <> null then
@@ -337,14 +356,10 @@ type SuperBarPlugin() as this =
         if taskbarButton <> null then taskbarButton.invalidate()
 
     member this.onZorderChanged() =
-        if this.zorder.count = 1 then
-            this.showInTaskbar(this.zorder.head, true)
-        else
-            this.zorder.iter <| fun hwnd -> this.showInTaskbar(hwnd, false)
-        this.updateTaskbar()
+        this.updateTaskbarLater()
 
     member this.onTabMoved(tab, index) =
-        this.updateTaskbar()
+        this.updateTaskbarLater()
 
     member this.onGroupExited() =
         if taskbarButton <> null then

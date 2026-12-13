@@ -20,6 +20,7 @@ type CellScope(?checkForSetDuringUpdate,?checkTid) =
     let mutable _executionStack = Stack<CellComputation>()
     let mutable _objCache = Dictionary<_, _>()
     let mutable _listeners = List<_>()
+    let _listenerNames = System.Collections.Generic.Dictionary<obj, string>(HashIdentity.Reference)
     let mutable _inUpdate = 0
 
     member this.tid = 
@@ -96,11 +97,16 @@ type CellScope(?checkForSetDuringUpdate,?checkTid) =
     member this.listen (f: unit -> unit) : unit =
         let computation = CellComputation(this, fun() -> box(f()))
         _listeners.Add(computation)
+        _listenerNames.[box computation] <- f.GetType().FullName
         computation.value.ignore
         
     member this.callListeners() =
         if _inUpdate = 0 && this.inComputation.not then
-            for l in _listeners do l.value.ignore
+            for l in _listeners do
+                let sw = System.Diagnostics.Stopwatch.StartNew()
+                l.value.ignore
+                if sw.ElapsedMilliseconds > 15L then
+                    DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + sprintf " listener %dms %s\n" sw.ElapsedMilliseconds (match _listenerNames.TryGetValue(box l) with | true, n -> n | _ -> "?"))
 
     member this.clearThis (o:obj) =
         let hash = o.GetHashCode()

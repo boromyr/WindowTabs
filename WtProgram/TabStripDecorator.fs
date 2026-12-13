@@ -28,8 +28,10 @@ type TabStripDecorator(group:WindowGroup) as this =
     let dragInfoCell = Cell.create(None)
     let dragPtCell = Cell.create(Pt.empty)
     let mutable lastCaptionColor : Color option = None
+    let mutable lastCaptionRead : (IntPtr * Rectangle * bool) option = None
     let mutable captionColorRetry : IDisposable option = None
     let mutable placementRetry : IDisposable option = None
+    let mutable placementPending = false
     let dropTarget = Cell.create(None)
     let mouseEvent = Event<_>()
     let _ts = TabStrip(this :> ITabStripMonitor)
@@ -69,11 +71,11 @@ type TabStripDecorator(group:WindowGroup) as this =
             | _ -> ()
         
         group.bounds.changed.Add <| fun() ->
-            this.updateTsPlacement()
+            this.updateTsPlacementSoon()
 
         // the title bar placement depends on which window is on top
         group.zorder.changed.Add <| fun() ->
-            this.updateTsPlacement()
+            this.updateTsPlacementSoon()
 
         group.added.Add <| fun hwnd ->
             // this waits for the window to repaint its frame, which a window that is still starting
@@ -91,7 +93,7 @@ type TabStripDecorator(group:WindowGroup) as this =
             group.zorder.value.tryHead.iter this.extendMaximizedTitleBar
 
         group.topMoved.Add <| fun() ->
-            this.updateTsPlacement()
+            this.updateTsPlacementSoon()
 
         this.ts.showNewTabButton <- Services.settings.getValue("showNewTabButton").cast<bool>()
         Services.settings.notifyValue "showNewTabButton" <| fun value ->
@@ -127,13 +129,31 @@ type TabStripDecorator(group:WindowGroup) as this =
         group.windows.items.where(fun hwnd -> Some(hwnd) <> top).iter this.extendMaximizedTitleBar
 
     member private this.extendMaximizedTitleBar hwnd =
-        if this.tabsInTitleBar && WinUserApi.IsZoomed(hwnd) then
+        // a window the maximized-full-title-bar mod looks after is left alone anyway (see
+        // SetMaximizedTitleBarExtended): skip asking DWM about its title bar
+        if this.tabsInTitleBar && WinUserApi.IsZoomed(hwnd) && WinUserApi.GetProp(hwnd, "MaximizedFullTitleBar") = IntPtr.Zero then
             let mutable bounds = Rectangle.Empty
             if Win32Helper.TryGetTitleBarBounds(hwnd, &bounds) then
                 Win32Helper.SetMaximizedTitleBarExtended(hwnd, true)
 
+    /// The bounds, the order of the windows and the top window's position change together (one
+    /// move changes all three): place the tab strip once for all of them, as soon as they are done
+    member private this.updateTsPlacementSoon() =
+        if not placementPending then
+            placementPending <- true
+            this.invokeAsync <| fun() ->
+                placementPending <- false
+                this.updateTsPlacement()
+
     member private this.updateTsPlacement() =
+        let sw = System.Diagnostics.Stopwatch.StartNew()
         this.extendMaximizedTitleBars()
+        let tExtend = sw.ElapsedMilliseconds
+        this.updateTsPlacementNow()
+        if sw.ElapsedMilliseconds > 15L then
+            DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + sprintf " tsPlacement total=%d extend=%d\n" sw.ElapsedMilliseconds tExtend)
+
+    member private this.updateTsPlacementNow() =
         if group.bounds.value.IsNone then
             this.ts.visible <- false
         // the KiCad title bar mod takes the maximized state away for a moment while the app redraws
@@ -159,18 +179,28 @@ type TabStripDecorator(group:WindowGroup) as this =
 
     /// The color of the window's title bar, read from the screen just left of its caption
     /// buttons (the tabs leave that spot uncovered). While another window covers that spot,
-    /// it is the last color read, or the default title bar color, and it is read again shortly.
+    /// it is the last color read, or the default title bar color, and it is read again once the
+    /// spot shows. Reading the screen waits for DWM (tens of ms): the color is read again only
+    /// once the window, its title bar or its active state changes.
     member private this.captionColor (hwnd:IntPtr) (titleBar:Rectangle) =
         let pt = Point(titleBar.Right - Dpi.px 2, titleBar.Y + titleBar.Height / 2)
-        if Win32Helper.GetTopLevelWindowFromPoint(pt) = hwnd then
+        let read = Some(hwnd, titleBar, WinUserApi.GetForegroundWindow() = hwnd)
+        if read = lastCaptionRead && lastCaptionColor.IsSome then lastCaptionColor.Value
+        elif Win32Helper.GetTopLevelWindowFromPoint(pt) = hwnd then
             let color = Win32Helper.GetScreenPixel(pt)
             lastCaptionColor <- Some(color)
+            lastCaptionRead <- read
             color
         else
-            if captionColorRetry.IsNone then
+            let rec retryWhenShown() =
                 captionColorRetry <- Some(ThreadHelper.cancelablePostBack 1000 <| fun() ->
-                    captionColorRetry <- None
-                    this.invokeAsync <| fun() -> this.updateTsPlacement())
+                    this.invokeAsync <| fun() ->
+                        // only place the tabs again (and read the color) once the spot shows
+                        if Win32Helper.GetTopLevelWindowFromPoint(pt) = hwnd || group.zorder.value.tryHead <> Some(hwnd) then
+                            captionColorRetry <- None
+                            this.updateTsPlacement()
+                        else retryWhenShown())
+            if captionColorRetry.IsNone then retryWhenShown()
             match lastCaptionColor with
             | Some(color) -> color
             | None -> if FluentTheme.IsSystemLightTheme() then Color.FromArgb(0xF3, 0xF3, 0xF3) else Color.FromArgb(0x20, 0x20, 0x20)

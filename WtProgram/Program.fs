@@ -68,6 +68,9 @@ type Program() as this =
     let inShutdown = Cell.create(false)
     let isSubscribed = Cell.create(Map2<IntPtr,IDisposable>())
     let isDroppedAndAwaitingGrouping = Cell.create(Set2())
+    let hiddenSince = Dictionary<IntPtr, DateTime>()
+    // KiCad hides its other windows for over a second while it opens a footprint or symbol editor
+    let hiddenGraceMs = 2000
     let windowNameOverride = Cell.create(Map2())
     let notifyNewVersionEvt = Event<_>()
     let launcher = Launcher()
@@ -145,14 +148,26 @@ type Program() as this =
     member this.updateAppWindows() =
         if this.desktop.isDragging.not then
             if inShutdown.value.not then
+                let sw = Diagnostics.Stopwatch.StartNew()
                 os.windowsInZorder.iter <| fun window ->
+                    let t0 = sw.ElapsedMilliseconds
                     this.ensureWindowIsSubscribed(window)
+                    let t1 = sw.ElapsedMilliseconds
                     if this.isTabMonitoringSuspended.not then
                         this.ensureWindowIsGrouped(window)
+                    let t2 = sw.ElapsedMilliseconds
+                    if t2 - t0 > 20L then DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + sprintf " uaw slow %x sub=%d grp=%d\n" (int window.hwnd) (t1 - t0) (t2 - t1))
                 if this.isTabMonitoringSuspended.not then
                     this.releaseLoneManualWindows()
-            this.destroyEmptyGroups()
-            this.removeUntabableWindows()
+                let t3 = sw.ElapsedMilliseconds
+                this.destroyEmptyGroups()
+                let t4 = sw.ElapsedMilliseconds
+                this.removeUntabableWindows()
+                let t5 = sw.ElapsedMilliseconds
+                if t5 > 30L then DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + sprintf " uaw total=%d scan=%d destroy=%d untab=%d\n" t5 t3 (t4 - t3) (t5 - t4))
+            else
+                this.destroyEmptyGroups()
+                this.removeUntabableWindows()
 
         this.exitIfNeeded()
 
@@ -187,10 +202,19 @@ type Program() as this =
         if gi.windows.isEmpty && launcher.isLaunching(gi).not then
             gi.destroy()
 
+    /// A window only hidden keeps its tab for a moment: apps show it again right away (KiCad,
+    /// closing an editor, hides it, shows it and destroys it), and taking the tab away and back
+    /// moves and redraws the group twice
     member this.removeUntabableWindows() =
         this.desktop.groups.iter <| fun gi ->
             gi.windows.iter <| fun hwnd ->
-                if this.isTabbableWindow(os.windowFromHwnd(hwnd)).not then gi.removeWindow hwnd
+                if this.isTabbableWindow(os.windowFromHwnd(hwnd)) then hiddenSince.Remove(hwnd) |> ignore
+                elif WinUserApi.IsWindow(hwnd) && hiddenSince.ContainsKey(hwnd).not then
+                    hiddenSince.[hwnd] <- DateTime.Now
+                    ThreadHelper.cancelablePostBack hiddenGraceMs (fun() -> this.refresh()) |> ignore
+                elif WinUserApi.IsWindow(hwnd).not || (DateTime.Now - hiddenSince.[hwnd]).TotalMilliseconds >= float hiddenGraceMs then
+                    hiddenSince.Remove(hwnd) |> ignore
+                    gi.removeWindow hwnd
 
     member this.findGroupForWindow(window:Window) =
         let handlers = List2([

@@ -138,8 +138,8 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
         Cell.beginUpdate()
         let t0 = System.DateTime.Now
         // an exception in f must not leave the update open: the cells would never notify again
-        let result = try f() finally (Cell.endUpdate())
-        let t1 = System.DateTime.Now
+        let mutable t1 = t0
+        let result = try f() finally (t1 <- System.DateTime.Now; Cell.endUpdate())
         let t2 = System.DateTime.Now
         if (t2 - t0).TotalMilliseconds > 30.0 then
             DbgLog.write(t2.ToString("HH:mm:ss.fff") + " withUpdate f=" + string (t1 - t0).TotalMilliseconds + " endUpdate=" + string (t2 - t1).TotalMilliseconds + "\n")
@@ -207,11 +207,19 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
 
     member private this.getTabInfo(hwnd) =
         let window = this.os.windowFromHwnd(hwnd)
+        let sw = System.Diagnostics.Stopwatch.StartNew()
+        let text = this.hwndText hwnd
+        let t1 = sw.ElapsedMilliseconds
+        let isRenamed = this.isRenamed hwnd
+        let t2 = sw.ElapsedMilliseconds
+        let iconSmall = window.iconSmall
+        let iconBig = window.iconBig
+        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + sprintf " gti parts text=%d renamed=%d icons=%d\n" t1 (t2 - t1) (sw.ElapsedMilliseconds - t2))
         {
-            text = this.hwndText hwnd
-            isRenamed = this.isRenamed hwnd
-            iconSmall = window.iconSmall
-            iconBig = window.iconBig
+            text = text
+            isRenamed = isRenamed
+            iconSmall = iconSmall
+            iconBig = iconBig
             preview = fun() ->
                 try
                     if window.isMinimized then
@@ -299,8 +307,12 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
                     // a window already maximized on the same monitor is left alone, whatever its restore
                     // position: placing it again puts it back at the standard maximized place, so it (and
                     // apps that adjust it, like the KiCad mod) moves and resizes visibly once more
+                    // the KiCad title bar mod takes the maximized state away for a moment while
+                    // it moves the window: read then, it looks restored, and maximizing it again
+                    // makes Windows put it back where the mod moves it from
+                    let modChanging = WinUserApi.GetProp(hwnd, "MaximizedFullTitleBar_Changing") <> IntPtr.Zero
                     let alreadyPlaced =
-                        current.showCmd = wp.showCmd &&
+                        (current.showCmd = wp.showCmd || modChanging) &&
                         wp.showCmd = ShowWindowCommands.SW_SHOWMAXIMIZED &&
                         (Mon.fromHwnd(hwnd).map(fun m -> m.workRect.record) = Mon.fromHwnd(this.topWindow).map(fun m -> m.workRect.record))
                     if alreadyPlaced.not then
@@ -487,10 +499,14 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
                 }
             hookCleanup.map(fun hooks -> hooks.add hwnd dispose)
             DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " hooks done\n")
-            // A window that is still starting up can take ~1s to answer for its title and icon.
-            // Show the tab at once with placeholder info and fill in the real one right after.
-            this.ts.setTabInfo(Tab(hwnd), { text = ""; isRenamed = false; iconSmall = System.Drawing.SystemIcons.Application
-                                            iconBig = System.Drawing.SystemIcons.Application; preview = fun() -> Img(Sz(1, 1)) })
+            // A window that is still starting up can take ~1s to answer for its icon. Show the tab at
+            // once with its title and its class icon (both read without asking the app, so they never
+            // wait), and fill in its own icon right after: the tab is never drawn empty first.
+            let window = this.os.windowFromHwnd(hwnd)
+            this.ts.setTabInfo(Tab(hwnd), { text = this.hwndText hwnd; isRenamed = this.isRenamed hwnd
+                                            iconSmall = window.classIcon IconTypeCodes.ICON_SMALL
+                                            iconBig = window.classIcon IconTypeCodes.ICON_BIG
+                                            preview = fun() -> Img(Sz(1, 1)) })
             DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " setTabInfo done\n")
             for delay in [1; 1000] do
                 ThreadHelper.cancelablePostBack delay (fun() ->
