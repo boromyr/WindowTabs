@@ -415,17 +415,8 @@ and
     member this.showNoActivate() = WinUserApi.ShowWindow(hwnd, ShowWindowCommands.SW_SHOWNOACTIVATE).ignore
 
     member this.update(image:Img, location:Pt, alpha) =       
-        let image =
-            let imageWithBg = new Bitmap(image.width, image.height)
-            let gfx = Graphics.FromImage(imageWithBg)
-            let b = new SolidBrush(Color.Transparent)
-            gfx.FillRectangle(b, new Rectangle(Point.Empty, image.size.Size))
-            b.Dispose()
-            gfx.DrawImage(image.bitmap, Point.Empty)
-            gfx.Dispose()
-            imageWithBg
-        Win32Helper.UpdateLayeredWindow(hwnd, location.Point, image, alpha)
-        image.Dispose()
+        // the image is 32bpp ARGB already: it is handed over as is, the caller keeps ownership
+        Win32Helper.UpdateLayeredWindow(hwnd, location.Point, image.bitmap, alpha)
         this.showNoActivate()
     
     member this.updateLocation(location:Pt) =       
@@ -502,6 +493,8 @@ and
         WinUserApi.TrackMouseEvent(ref tme) |> ignore
 
     member this.hideOffScreen (size:Sz option) =
+        let frames = System.Environment.StackTrace.Split([|'\n'|]) |> Array.skip 2 |> Array.truncate 4 |> String.concat "\n"
+        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " hideOffScreen " + this.hwnd.ToString("x") + "\n" + frames + "\n")
         let corners = Mon.all.map <| fun monitor -> monitor.workRect.BR.sub(monitor.workRect.location)
         let corner = corners.fold (Pt()) <| fun maxCorner corner ->
             if maxCorner.x < corner.x then maxCorner else corner

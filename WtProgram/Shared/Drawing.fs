@@ -169,12 +169,13 @@ type Mon(hMonitor:IntPtr) as this=
         | :? Mon as yobj -> this.hMonitor = yobj.hMonitor
         | _ -> false
     override this.GetHashCode() = hash this.hMonitor
-    override this.Finalize() = WinGdiApi.DeleteObject(hMonitor).ignore
 
 
 [<NoEquality>]
 [<NoComparison>]
 type Img(bitmap:Bitmap) = 
+    interface IDisposable with
+        member this.Dispose() = bitmap.Dispose()
     new(size:Sz) = Img(new Bitmap(size.width, size.height, PixelFormat.Format32bppArgb))
     member this.bitmap = bitmap
     member this.clone() = Img(bitmap.Clone() :?> Bitmap)
@@ -188,7 +189,8 @@ type Img(bitmap:Bitmap) =
         g
     member this.clip(rc:Rect) =
         let clipped = Img(rc.size)
-        clipped.graphics.DrawImage(this.bitmap, 0, 0, rc.Rectangle, GraphicsUnit.Pixel)
+        use g = clipped.graphics
+        g.DrawImage(this.bitmap, 0, 0, rc.Rectangle, GraphicsUnit.Pixel)
         clipped
     member this.crop croppedSize =
         let croppedSize = this.size.intersect(croppedSize)

@@ -153,6 +153,9 @@
   <data name="enableAutoGrouping" xml:space="preserve">
     <value>Auto Grouping</value>
   </data>
+  <data name="rememberTabOrder" xml:space="preserve">
+    <value>Remember tab order</value>
+  </data>
   <data name="enableTabs" xml:space="preserve">
     <value>Tabs</value>
   </data>
@@ -170,6 +173,9 @@
   </data>
   <data name="tabsInTitleBar" xml:space="preserve">
     <value>Show tabs in the window title bar</value>
+  </data>
+  <data name="showNewTabButton" xml:space="preserve">
+    <value>Show the new tab button (+)</value>
   </data>
   <data name="enableShiftScroll" xml:space="preserve">
     <value>Enable Shift+Scroll to switch tabs</value>
@@ -416,5 +422,32 @@
   </data>
   <data name="AboutFork" xml:space="preserve">
     <value>Upstream fork</value>
+  </data>
+  <data name="MenuExcludeTitle" xml:space="preserve">
+    <value>Exclude windows with this title from grouping</value>
+  </data>
+  <data name="MenuExcludeClass" xml:space="preserve">
+    <value>Exclude windows of class '{0}' from grouping</value>
+  </data>
+  <data name="Exclusions" xml:space="preserve">
+    <value>Exclusions</value>
+  </data>
+  <data name="ExclusionsDescription" xml:space="preserve">
+    <value>Windows matching a rule are never grouped. Titles are case-insensitive regular expressions.</value>
+  </data>
+  <data name="ExclusionByTitle" xml:space="preserve">
+    <value>Title (regex)</value>
+  </data>
+  <data name="ExclusionByClass" xml:space="preserve">
+    <value>Window class</value>
+  </data>
+  <data name="ExclusionInvalidRegex" xml:space="preserve">
+    <value>Invalid regular expression:</value>
+  </data>
+  <data name="Add" xml:space="preserve">
+    <value>Add</value>
+  </data>
+  <data name="ExclusionUpdate" xml:space="preserve">
+    <value>Update</value>
   </data>
 </root>

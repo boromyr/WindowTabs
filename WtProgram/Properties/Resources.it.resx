@@ -153,6 +153,9 @@
   <data name="enableAutoGrouping" xml:space="preserve">
     <value>Raggruppamento automatico</value>
   </data>
+  <data name="rememberTabOrder" xml:space="preserve">
+    <value>Ricorda ordine schede</value>
+  </data>
   <data name="enableTabs" xml:space="preserve">
     <value>Schede</value>
   </data>
@@ -170,6 +173,9 @@
   </data>
   <data name="tabsInTitleBar" xml:space="preserve">
     <value>Mostra le schede nella barra del titolo</value>
+  </data>
+  <data name="showNewTabButton" xml:space="preserve">
+    <value>Mostra il pulsante nuova scheda (+)</value>
   </data>
   <data name="enableShiftScroll" xml:space="preserve">
     <value>Usa Maiusc + rotellina per cambiare scheda</value>
@@ -416,5 +422,32 @@
   </data>
   <data name="AboutFork" xml:space="preserve">
     <value>Fork di origine</value>
+  </data>
+  <data name="MenuExcludeTitle" xml:space="preserve">
+    <value>Escludi dal raggruppamento le finestre con questo titolo</value>
+  </data>
+  <data name="MenuExcludeClass" xml:space="preserve">
+    <value>Escludi dal raggruppamento le finestre di classe '{0}'</value>
+  </data>
+  <data name="Exclusions" xml:space="preserve">
+    <value>Esclusioni</value>
+  </data>
+  <data name="ExclusionsDescription" xml:space="preserve">
+    <value>Le finestre che corrispondono a una regola non vengono mai raggruppate. I titoli sono espressioni regolari senza distinzione tra maiuscole e minuscole.</value>
+  </data>
+  <data name="ExclusionByTitle" xml:space="preserve">
+    <value>Titolo (regex)</value>
+  </data>
+  <data name="ExclusionByClass" xml:space="preserve">
+    <value>Classe finestra</value>
+  </data>
+  <data name="ExclusionInvalidRegex" xml:space="preserve">
+    <value>Espressione regolare non valida:</value>
+  </data>
+  <data name="Add" xml:space="preserve">
+    <value>Aggiungi</value>
+  </data>
+  <data name="ExclusionUpdate" xml:space="preserve">
+    <value>Modifica</value>
   </data>
 </root>

@@ -2835,6 +2835,8 @@ namespace Bemo
 		public static extern bool ScrollWindowEx(IntPtr hWnd, int dx, int dy, IntPtr prcScroll, IntPtr prcClip, IntPtr hrgnUpdate, IntPtr prcUpdate, int flags);
 		[DllImport("user32.dll", CharSet=CharSet.Auto)]
 		public static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
+		[DllImport("user32.dll", CharSet=CharSet.Unicode)]
+		public static extern int InternalGetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
 		[DllImport("user32.dll", CharSet=CharSet.Auto)]
 		[return : MarshalAs(UnmanagedType.Bool)]
 		public static extern bool IsHungAppWindow(IntPtr hWnd);

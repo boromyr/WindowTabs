@@ -13,6 +13,7 @@ type ITabStripMonitor =
     abstract member tabClick : (MouseButton * Tab * TabPart * MouseAction * Pt) -> unit
     abstract member tabActivate : (Tab) -> unit
     abstract member tabClose : Tab -> unit
+    abstract member newTab : unit -> unit
     abstract member tabMoved : Tab * int -> unit
     abstract member windowMsg : Win32Message -> unit
 
@@ -37,6 +38,9 @@ type TabStrip(monitor:ITabStripMonitor) as this =
     let leadingCell = Cell.create((0, Color.Transparent))
     let isInAltTabCell = Cell.create(false)
     let iconOnlyCell = Cell.create(false)
+    let showNewTabCell = Cell.create(false)
+    let newTabHoverCell = Cell.create(false)
+    let newTabCapturedCell = Cell.create(false)
     let alignmentMap = 
         Map.ofList [
             "Left", TabLeft
@@ -58,7 +62,6 @@ type TabStrip(monitor:ITabStripMonitor) as this =
     let eventHandlersCell = Cell.create(Set2())
     let tabBgColor = Cell.create(Map2())
     let hwndRef = ref IntPtr.Zero
-    let gcPendingRef = ref false
     let isShrunkCell = Cell.create(false)
     // full title of a hovered tab whose text is cut off
     let toolTip = new ToolTip()
@@ -128,7 +131,9 @@ type TabStrip(monitor:ITabStripMonitor) as this =
             transparent = this.transparent
             leading = fst leadingCell.value
             leadingColor = snd leadingCell.value
-            appearance = 
+            showNewTab = showNewTabCell.value
+            newTabState = (newTabHoverCell.value, newTabCapturedCell.value)
+            appearance =
                 if this.isIconOnly then
                     { this.appearance with tabMaxWidth = Dpi.px 50 }
                 else
@@ -145,13 +150,19 @@ type TabStrip(monitor:ITabStripMonitor) as this =
         return hit 
         }
     
+    member private this.hitsNewTab =
+        match ptCell.value with
+        | Some(pt) -> this.ts.hitsNewTabButton(pt)
+        | None -> false
+
     member private this.processMouse(mouse) =
         match mouse with
         | MouseMove(pt) ->
             this.setPt(Some(pt))
-            if this.window.hasCapture.not then 
+            if this.window.hasCapture.not then
                 this.window.trackMouseLeave()
             hoverCell.set(this.hit)
+            newTabHoverCell.set(this.hitsNewTab)
             let enableHoverActivate = Services.settings.getValue("enableHoverActivate").cast<bool>()
             if enableHoverActivate then 
                 this.hit.iter <| fun(hitTab, hitPart) ->
@@ -175,11 +186,22 @@ type TabStrip(monitor:ITabStripMonitor) as this =
                 | MouseDblClick ->
                     ()
                 this.onMouse(action, pt, btn, (hitTab, hitPart))
+            if btn = MouseLeft then
+                match action with
+                | MouseDown -> newTabCapturedCell.set(this.hitsNewTab)
+                | MouseUp ->
+                    let clicked = newTabCapturedCell.value && this.hitsNewTab
+                    newTabCapturedCell.set(false)
+                    if clicked then monitor.newTab()
+                | MouseDblClick -> ()
             hoverCell.set(this.hit)
+            newTabHoverCell.set(this.hitsNewTab)
         | MouseLeave ->
             this.setPt(None)
             capturedCell.set(None)
             hoverCell.set(None)
+            newTabHoverCell.set(false)
+            newTabCapturedCell.set(false)
         this.updateToolTip()
         this.update()
 
@@ -253,14 +275,8 @@ type TabStrip(monitor:ITabStripMonitor) as this =
         if this.visible then 
             // fading would let the title bar underneath show through
             let alpha = if inTitleBarCell.value then byte(0xFF) else this.alpha
-            this.window.update(this.render, this.location, alpha)
-            // Rendering leaves many undisposed bitmaps behind. Collecting after every frame
-            // made tab switches and new windows stutter, so batch it instead.
-            if gcPendingRef.Value.not then
-                gcPendingRef := true
-                ThreadHelper.cancelablePostBack 2000 (fun() ->
-                    gcPendingRef := false
-                    GC.Collect()) |> ignore
+            use image = this.render
+            this.window.update(image, this.location, alpha)
         else
             if toolTipTabRef.Value.IsSome then
                 toolTipTabRef := None
@@ -271,7 +287,8 @@ type TabStrip(monitor:ITabStripMonitor) as this =
         try
             let img = this.ts.render
             if this.isShrunk && this.direction = TabDirection.TabDown then
-                img.clip(Rect(Pt(0, img.height - 7), Sz(img.width, 7)))
+                use full = img
+                full.clip(Rect(Pt(0, img.height - 7), Sz(img.width, 7)))
             else
                 img
         with ex -> 
@@ -335,7 +352,11 @@ type TabStrip(monitor:ITabStripMonitor) as this =
         with get() = iconOnlyCell.value
         and set(value) = iconOnlyCell.set(value)
 
-    member this.isShrunk    
+    member this.showNewTabButton
+        with get() = showNewTabCell.value
+        and set(value) = showNewTabCell.set(value)
+
+    member this.isShrunk
         with get() = isShrunkCell.value
         and set(newValue) = isShrunkCell.set(newValue)
 
@@ -365,10 +386,11 @@ type TabStrip(monitor:ITabStripMonitor) as this =
         let bmpTab = this.tsBase(TabUp).renderTab(tab)
         let bmpHwnd : Img = this.tabInfo(tab).preview()
         let bmpOverlay = Img(Sz(bmpHwnd.width, bmpHwnd.height + bmpTab.height - this.contentOffset))
-        let gCapture = bmpOverlay.graphics
+        use gCapture = bmpOverlay.graphics
         gCapture.DrawImage(bmpTab.bitmap, Point.Empty)
         gCapture.DrawImage(bmpHwnd.bitmap, new Point(0, this.size.height - this.contentOffset))
-        gCapture.Dispose()
+        bmpTab.bitmap.Dispose()
+        bmpHwnd.bitmap.Dispose()
         bmpOverlay
 
     member this.setTabBgColor((tab, color)) =

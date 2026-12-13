@@ -36,10 +36,13 @@ type ProgramView() as this =
         checks.AutoSize <- true
         checks.AddItem(resources.GetString "enableTabs", Services.filter.getIsTabbingEnabledForProcess procPath)
         checks.AddItem(resources.GetString "enableAutoGrouping", Services.program.getAutoGroupingEnabled procPath)
+        let rememberPaths() = Services.settings.getValue("rememberOrderPaths").cast<Set2<string>>()
+        checks.AddItem(resources.GetString "rememberTabOrder", rememberPaths().contains procPath)
         checks.CheckedChanged.Add <| fun index ->
             let value = checks.IsChecked(index)
             if index = 0 then Services.filter.setIsTabbingEnabledForProcess procPath value
-            else Services.program.setAutoGroupingEnabled procPath value
+            elif index = 1 then Services.program.setAutoGroupingEnabled procPath value
+            else Services.settings.setValue("rememberOrderPaths", box(if value then rememberPaths().add procPath else rememberPaths().remove procPath))
         FluentUI.settingCardWithIcon (Some icon) (Path.GetFileName(procPath)) (Some description) checks
     let refreshButton = FluentUI.button (Some "") (resources.GetString("Refresh")) (fun () -> this.populateNodes())
 

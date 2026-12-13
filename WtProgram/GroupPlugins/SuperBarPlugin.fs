@@ -278,14 +278,12 @@ type SuperBarPlugin() as this =
                                 this.os.windowFromHwnd(hwnd).close()
                             preview = fun(isThumbnail) -> 
                                 try
-                                    let bmpTs = this.ts.renderTs(Some(tab))
-                                    let bmpHwnd = this.ts.tabInfo(tab).preview()
+                                    use bmpTs = this.ts.renderTs(Some(tab))
+                                    use bmpHwnd = this.ts.tabInfo(tab).preview()
                                     let previewBmp = Img(Sz(previewBounds.width, previewBounds.height))
-                                    let previewGfx = previewBmp.graphics
-                                    previewGfx.FillRectangle(new SolidBrush(Color.Transparent), Rectangle(Point.Empty, previewBounds.size.Size))
+                                    use previewGfx = previewBmp.graphics
                                     previewGfx.DrawImage(bmpHwnd.bitmap, this.ts.contentBounds.location.sub(previewBounds.location).Point)
                                     previewGfx.DrawImage(bmpTs.bitmap, this.ts.bounds.location.sub(previewBounds.location).Point)
-                                    previewGfx.Dispose()
                                     Some(previewBmp)
                                 with _ -> None
                             activate = fun() -> this.invokeAsync <| fun() ->

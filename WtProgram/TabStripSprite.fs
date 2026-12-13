@@ -40,10 +40,52 @@ type CloseButtonSprite = {
             let crossOffest = Dpi.px 3
             let bitmap = Img(this.size)
             let g = bitmap.graphics
-            g.FillEllipse(new SolidBrush(this.bgColor.def(Color.FromArgb(1, 1, 1, 1))), Rect(Pt.empty, this.size).Rectangle)
-            g.DrawLine(this.pen, crossOffest, crossOffest, this.size.width - crossOffest, this.size.height - crossOffest)
-            g.DrawLine(this.pen, crossOffest, this.size.height - crossOffest, this.size.width - crossOffest, crossOffest)
+            use brush = new SolidBrush(this.bgColor.def(Color.FromArgb(1, 1, 1, 1)))
+            use pen = this.pen
+            g.FillEllipse(brush, Rect(Pt.empty, this.size).Rectangle)
+            g.DrawLine(pen, crossOffest, crossOffest, this.size.width - crossOffest, this.size.height - crossOffest)
+            g.DrawLine(pen, crossOffest, this.size.height - crossOffest, this.size.width - crossOffest, crossOffest)
             bitmap
+        member this.children = List2()
+
+/// The "+" after the last tab that opens a new window of the active tab's program
+type NewTabButtonSprite = {
+    hover: bool
+    captured: bool
+    size: Sz
+    appearance: TabAppearanceInfo
+    }
+    with
+    interface ISprite with
+        member this.image =
+            let img = Img(this.size)
+            let g = img.graphics
+            do g.SmoothingMode <- SmoothingMode.AntiAlias
+            let bgColor =
+                if this.captured then this.appearance.tabActiveBgColor
+                elif this.hover then this.appearance.tabHighlightBgColor
+                // nearly transparent, so the button still gets the mouse
+                else Color.FromArgb(1, 1, 1, 1)
+            let radius = min (float32(Dpi.px 6)) (float32(this.size.height) / 2.0f)
+            use path = new GraphicsPath()
+            let w, h = float32(this.size.width) - 1.0f, float32(this.size.height) - 1.0f
+            let d = 2.0f * radius
+            if d > 0.0f && w > d && h > d then
+                do path.AddArc(0.5f, 0.5f, d, d, 180.0f, 90.0f)
+                do path.AddArc(w - d, 0.5f, d, d, 270.0f, 90.0f)
+                do path.AddArc(w - d, h - d, d, d, 0.0f, 90.0f)
+                do path.AddArc(0.5f, h - d, d, d, 90.0f, 90.0f)
+                do path.CloseFigure()
+            else
+                do path.AddRectangle(RectangleF(0.0f, 0.0f, w, h))
+            use brush = new SolidBrush(bgColor)
+            do g.FillPath(brush, path)
+            let arm = float32(min this.size.width this.size.height) * 0.22f
+            let cx, cy = float32(this.size.width) / 2.0f, float32(this.size.height) / 2.0f
+            use pen = new Pen(this.appearance.tabTextColor, float32(Dpi.px 1) * 1.5f)
+            do g.DrawLine(pen, cx - arm, cy, cx + arm, cy)
+            do g.DrawLine(pen, cx, cy - arm, cx, cy + arm)
+            img
         member this.children = List2()
 
 type TabDisplayInfo = {
@@ -200,6 +242,9 @@ type TabStripSprite<'id> when 'id : equality = {
     // space left of the first tab, painted opaque in leadingColor
     leading: int
     leadingColor: Color
+    showNewTab: bool
+    // (hover, captured) of the new tab button
+    newTabState: bool * bool
     } with
 
     // rounded tabs sit side by side with a small gap instead of overlapping
@@ -250,15 +295,41 @@ type TabStripSprite<'id> when 'id : equality = {
                 let gr = Graphics.FromImage(bmp)
                 do gr.SmoothingMode <- SmoothingMode.AntiAlias
                 (gr, bmp)   
+        use _gr = gr
         let bounds = Rect(Pt(), this.size)
-        do  gr.FillRectangle(new SolidBrush(bgColor), bounds.Rectangle)
+        use bgBrush = new SolidBrush(bgColor)
+        do  gr.FillRectangle(bgBrush, bounds.Rectangle)
         if this.leading > 0 then
+            use leadBrush = new SolidBrush(this.leadingColor)
             // also under the first tab's rounded corners, which would otherwise let it show through
-            do gr.FillRectangle(new SolidBrush(this.leadingColor), Rectangle(0, 0, this.leading + Dpi.px 8, this.size.height))
+            do gr.FillRectangle(leadBrush, Rectangle(0, 1, this.leading + Dpi.px 8, this.size.height - 1))
         img.img
 
+    member private this.newTabGap = Dpi.px 4
+
+    member this.newTabButtonSize =
+        let side = max 0 (this.size.height - 2)
+        Sz(side, side)
+
+    // room taken right of the last tab by the new tab button
+    member private this.newTabSlot =
+        if this.showNewTab then this.newTabGap + this.newTabButtonSize.width else 0
+
+    member this.newTabButtonLocation =
+        let lastTabRight = this.tabOffset (this.count - 1) + this.tabLength + this.alignmentOffset
+        let x = if this.count = 0 then float(this.leading) else lastTabRight + float(this.newTabGap)
+        Pt(int(x), 1)
+
+    member private this.newTabButtonSprite =
+        {
+            NewTabButtonSprite.hover = fst this.newTabState
+            captured = snd this.newTabState
+            size = this.newTabButtonSize
+            appearance = this.appearance
+        } :> ISprite
+
     member private this.tabLengthWithOverlap tabOverlap =
-        let tsWidth = float(this.size.width - this.leading)
+        let tsWidth = float(this.size.width - this.leading - this.newTabSlot)
         let tsWidth =
             if this.count < 2 then tsWidth 
             else 
@@ -275,7 +346,7 @@ type TabStripSprite<'id> when 'id : equality = {
     member private this.alignmentOffset =
         let lastIndex = this.count - 1
         let lastTabRight = this.tabOffset lastIndex + this.tabLength
-        let widthOfEmptySpace = float(this.size.width) - lastTabRight
+        let widthOfEmptySpace = float(this.size.width - this.newTabSlot) - lastTabRight
         match this.alignment with
         | TabLeft -> 0.0
         | TabCenter -> widthOfEmptySpace / 2.0
@@ -316,9 +387,17 @@ type TabStripSprite<'id> when 'id : equality = {
         {
             new ISprite with
             member x.image = this.bgImage 
-            member x.children = this.zorder.map <| fun (tab:'id) -> 
-                (this.tabLocation tab, this.tabSprite(tab))
+            member x.children =
+                let tabs = this.zorder.map <| fun (tab:'id) ->
+                    (this.tabLocation tab, this.tabSprite(tab))
+                if this.showNewTab then tabs.append((this.newTabButtonLocation, this.newTabButtonSprite))
+                else tabs
         }
+
+    member this.hitsNewTabButton pt =
+        match this.sprite.hit(pt).tryHead with
+        | Some(:? NewTabButtonSprite) -> true
+        | _ -> false
 
     member this.renderTab tab = this.tabSprite(tab).render
 

@@ -22,6 +22,10 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
     let flashEvent = Event<_>()
     let keyboardLLEvent = Event<Int32 * KBDLLHOOKSTRUCT>()
     let foregroundEvent = Event<_>()
+    let topMovedEvent = Event<unit>()
+    let topMovingEvent = Event<unit>()
+    // the top window's position last handled on a location change
+    let mutable lastTopLocation = None
 
     let isDestroyed = Cell.create(false)
     let zorderCell = Cell.create(List2<IntPtr>())
@@ -132,8 +136,13 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
 
     member private this.withUpdate f =
         Cell.beginUpdate()
-        let result = f()
-        Cell.endUpdate()
+        let t0 = System.DateTime.Now
+        // an exception in f must not leave the update open: the cells would never notify again
+        let result = try f() finally (Cell.endUpdate())
+        let t1 = System.DateTime.Now
+        let t2 = System.DateTime.Now
+        if (t2 - t0).TotalMilliseconds > 30.0 then
+            DbgLog.write(t2.ToString("HH:mm:ss.fff") + " withUpdate f=" + string (t1 - t0).TotalMilliseconds + " endUpdate=" + string (t2 - t1).TotalMilliseconds + "\n")
         result
 
     member this.invokeSync f =
@@ -220,7 +229,10 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
         }
     
     member private this.setTabInfo(hwnd) =
-        this.ts.setTabInfo(Tab(hwnd), this.getTabInfo(hwnd))
+        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " gti begin\n")
+        let ti = this.getTabInfo(hwnd)
+        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " gti end\n")
+        this.ts.setTabInfo(Tab(hwnd), ti)
 
     member private this.setTsParent(parentHwnd) =
         this.os.windowFromHwnd(this.ts.hwnd).setParent(this.os.windowFromHwnd(parentHwnd))
@@ -239,11 +251,16 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
 
     member private this.isTop(hwnd) = zorderCell.value.where(isMinimized >> not).tryHead = Some(hwnd)
 
+    /// false when the KiCad title bar mod was moving the window meanwhile: it does so from the
+    /// app's own thread, taking the maximized state away for a moment, so what was read may show a
+    /// restored window; nothing is saved then, and the mod reports a location change once done
     member private this.saveTopWindowPlacement() =
         let window = this.os.windowFromHwnd(zorderCell.value.head)
-        if  window.isMinimized.not &&
-            this.os.isOnScreen(window.bounds)
-            then
+        let modChanging() = WinUserApi.GetProp(window.hwnd, "MaximizedFullTitleBar_Changing") <> IntPtr.Zero
+        let modChanges() = WinUserApi.GetProp(window.hwnd, "MaximizedFullTitleBar_Changes")
+        let changes = modChanges()
+        if modChanging() then false
+        elif window.isMinimized.not && this.os.isOnScreen(window.bounds) then
             let bounds = 
                 if window.isMaximized then
                     //windows are placed slightly off screen when maximized, get the bounds of the monitor instead
@@ -251,12 +268,18 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
                     | Some(mon) -> mon.workRect.move(-1,-1)
                     | None -> window.bounds
                 else window.bounds
-            placement.set(Some(bounds, window.placement))
+            let wp = window.placement
+            if modChanging() || modChanges() <> changes then false
+            else
+                placement.set(Some(bounds, wp))
+                true
+        else true
            
     member private this.adjustWindowPlacement(hwnd) =
         let window = this.os.windowFromHwnd(hwnd)
         if placement.value.IsSome then
             let bounds,wp = placement.value.Value
+            DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " adjust child=" + string hwnd + " cmd=" + string window.placement.showCmd + " wp=" + string wp.showCmd + " b=" + string bounds + "\n")
             //if you remove this check, then when you drag a window into an Aero Snapp'ed window
             //the dragged in window will be placed at the restore location for the target, instead of
             //at its snapped location - this is because GetWindowPlacement rcNormal is the restore
@@ -266,15 +289,27 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
                 then
                 window.move(bounds)
             else
+                // posted to the window's own thread: a slow app (KiCad repaints for ~200ms) must not
+                // hold up the group, which would leave the new window on screen without its tab strip
+                let wp = {wp with flags = wp.flags ||| WindowPlacementFlags.WPF_ASYNCWINDOWPLACEMENT}
                 if window.placement.showCmd = ShowWindowCommands.SW_SHOWMINIMIZED then
                     window.setPlacement({wp with showCmd = ShowWindowCommands.SW_SHOWMINIMIZED})
                 else
-                    if window.placement.showCmd = ShowWindowCommands.SW_SHOWMAXIMIZED &&
-                        wp.showCmd = ShowWindowCommands.SW_SHOWMAXIMIZED then
-                        //maximized windows won't move from one monitor to another by setting placement alone,
-                        //need to first move to the new bounds, then set placement
-                        window.move(bounds)
-                    window.setPlacement(wp)   
+                    let current = window.placement
+                    // a window already maximized on the same monitor is left alone, whatever its restore
+                    // position: placing it again puts it back at the standard maximized place, so it (and
+                    // apps that adjust it, like the KiCad mod) moves and resizes visibly once more
+                    let alreadyPlaced =
+                        current.showCmd = wp.showCmd &&
+                        wp.showCmd = ShowWindowCommands.SW_SHOWMAXIMIZED &&
+                        (Mon.fromHwnd(hwnd).map(fun m -> m.workRect.record) = Mon.fromHwnd(this.topWindow).map(fun m -> m.workRect.record))
+                    if alreadyPlaced.not then
+                        if current.showCmd = ShowWindowCommands.SW_SHOWMAXIMIZED &&
+                            wp.showCmd = ShowWindowCommands.SW_SHOWMAXIMIZED then
+                            //maximized windows won't move from one monitor to another by setting placement alone,
+                            //need to first move to the new bounds, then set placement
+                            window.move(bounds)
+                        window.setPlacement(wp)
                      
     member this.setTabName(hwnd,name) =
         Services.program.setWindowNameOverride(hwnd, name)
@@ -316,12 +351,19 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
 
     member this.onExitMoveSize() =
         inMoveSize.set(false)
-        this.saveTopWindowPlacement()
+        this.saveTopWindowPlacement() |> ignore
         this.adjustChildWindows()
         this.makeTopWindowForeground()
         this.updateIsVisible()
 
-    member this.main(hwnd, evt) = this.invokeAsync <| fun() -> this.withUpdate <| fun() ->
+    member this.main(hwnd, evt) = this.invokeAsync <| fun() ->
+      let t0 = System.DateTime.Now
+      this.withUpdate <| fun() ->
+        this.mainBody(hwnd, evt)
+      if (System.DateTime.Now - t0).TotalMilliseconds > 30.0 then
+          DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " main " + string evt + " " + string (System.DateTime.Now - t0).TotalMilliseconds + "\n")
+
+    member private this.mainBody(hwnd, evt) =
         match evt with
         | WinEvent.EVENT_SYSTEM_MINIMIZESTART -> 
             if this.windows.contains(hwnd) then
@@ -371,31 +413,58 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
                 //could be solved by subscribing only once for MOVESIZESTART gobally for all hwnds
                 //but instead, to keep it simple, we just check on all location changes if its in move size
                 let window = this.os.windowFromHwnd(hwnd)
+                // Lining the other windows up and activating the top one makes some apps (KiCad, with
+                // its title bar mod) report a location change again without moving: reacting to those
+                // keeps the windows moving in a loop, so only a real move or resize is handled
+                let location = Some(hwnd, window.bounds.record, window.placement.showCmd)
                 if window.isInMoveSize then
                     this.onEnterMoveSize()
+                // the KiCad title bar mod takes the maximized state away for a moment while it moves or
+                // redraws the window: read then, the window looks restored and the other windows would be
+                // restored to match; the mod reports a location change again once the state is back
+                elif WinUserApi.GetProp(hwnd, "MaximizedFullTitleBar_Changing") <> IntPtr.Zero then
+                    DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " locchg changing top=" + string hwnd + "\n")
+                elif location = lastTopLocation then
+                    DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " locchg same top=" + string hwnd + "\n")
                 else
+                    lastTopLocation <- location
+                    // before the slower work below, so a title bar put back by Windows is fixed quickly
+                    DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " locchg top=" + string hwnd + " fg=" + string this.os.foreground.hwnd + " max=" + string window.isMaximized + " r=" + string window.bounds + "\n")
+                    topMovingEvent.Trigger()
                     let isForeground = this.os.foreground.hwnd = hwnd
-                    this.saveTopWindowPlacement()
-                    this.adjustChildWindows()
-                    if isForeground then
-                        this.makeTopWindowForeground()
-                    this.foreground <- this.os.foreground.hwnd
-                    isMaximizedExport.update()
+                    if this.saveTopWindowPlacement() then
+                        this.adjustChildWindows()
+                        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " locchg adjusted\n")
+                        if isForeground then
+                            this.makeTopWindowForeground()
+                        this.foreground <- this.os.foreground.hwnd
+                        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " locchg foreground\n")
+                        isMaximizedExport.update()
+                        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " locchg export\n")
+                        topMovedEvent.Trigger()
+                        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " locchg topMoved\n")
+                    else
+                        lastTopLocation <- None
+                        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " locchg torn top=" + string hwnd + "\n")
         | WinEvent.EVENT_SYSTEM_FOREGROUND ->
             this.foreground <- hwnd
             this.saveZorder()
         | _ -> ()
       
-    member this.addWindow(hwnd, withDelay) = this.withUpdate <| fun() ->
+    member this.addWindow(hwnd:IntPtr, withDelay:bool) : unit =
+      // a new window is given a moment to finish starting, without blocking the UI thread
+      if withDelay then ThreadHelper.cancelablePostBack 250 (fun() -> this.addWindow(hwnd, false)) |> ignore
+      else this.withUpdate <| fun() ->
        if this.windows.contains(hwnd).not then
-            if withDelay then System.Threading.Thread.Sleep(250)
-            let window = this.os.windowFromHwnd(hwnd)                
             let conflateEvents = Set2(List2([WinEvent.EVENT_SYSTEM_MINIMIZESTART; WinEvent.EVENT_SYSTEM_MINIMIZEEND]))
             let window = this.os.windowFromHwnd(hwnd)
             this.setWindows(this.windows.add hwnd)
+            // a window put back in the group (KiCad hides and shows an editor again while closing it)
+            // may be where it was last seen on top: its next move must not be taken for that one
+            lastTopLocation <- None
             if prevTop.value.IsNone then
                 prevTop.set(Some(hwnd))
-                this.saveTopWindowPlacement()
+                this.saveTopWindowPlacement() |> ignore
             let registerEvent evt = 
                 let handler = fun() -> this.main(hwnd, evt)
                 let handler =
@@ -417,20 +486,32 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
                         member this.Dispose() = hooks.iter(fun h -> h.Dispose())
                 }
             hookCleanup.map(fun hooks -> hooks.add hwnd dispose)
-            this.setTabInfo hwnd
-            // a window that is still starting up may not have answered for its icon yet
-            ThreadHelper.cancelablePostBack 1000 (fun() ->
-                if this.windows.contains(hwnd) then this.setTabInfo hwnd) |> ignore
+            DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " hooks done\n")
+            // A window that is still starting up can take ~1s to answer for its title and icon.
+            // Show the tab at once with placeholder info and fill in the real one right after.
+            this.ts.setTabInfo(Tab(hwnd), { text = ""; isRenamed = false; iconSmall = System.Drawing.SystemIcons.Application
+                                            iconBig = System.Drawing.SystemIcons.Application; preview = fun() -> Img(Sz(1, 1)) })
+            DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " setTabInfo done\n")
+            for delay in [1; 1000] do
+                ThreadHelper.cancelablePostBack delay (fun() ->
+                    if this.windows.contains(hwnd) then this.setTabInfo hwnd) |> ignore
 
-            // move the window into place before anything else so it isn't seen on its own
+            // move the window into place before the tab strip shows, so it is resized only once
             this.adjustWindowPlacement(hwnd)
+            (DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " " + "addTab begin" + "\n"))
             this.ts.addTab(Tab(hwnd))
+            (DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " " + "addTab end" + "\n"))
+            this.restoreTabOrderWhenTitled(hwnd, 0)
+            (DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " " + "restore end" + "\n"))
             addedEvent.Trigger(hwnd)
             // A newly opened window is usually already in the foreground; give it the tab strip
             // now instead of waiting for the next z-order event, so it isn't seen without tabs.
             if this.os.foreground.hwnd = hwnd then
+                DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " zorder begin\n")
                 this.saveZorder()
+                DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " setTsParent begin\n")
                 this.setTsParent(hwnd)
+                DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " setTsParent end\n")
 
     member this.removeWindow(hwnd) = this.withUpdate <| fun() ->
         if this.windows.contains(hwnd) then    
@@ -439,12 +520,16 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
             if inMoveSize.value then
                 this.onExitMoveSize()
             let window = this.os.windowFromHwnd(hwnd)
+            DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " removeWindow begin\n")
             this.ts.removeTab(Tab(hwnd))
             this.setWindows(this.windows.remove hwnd)
+            lastTopLocation <- None
+            DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " removeWindow setWindows done\n")
             hookCleanup.value.find(hwnd).Dispose()
             hookCleanup.map(fun hooks -> hooks.remove(hwnd))
+            DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " removeWindow hooks disposed\n")
             removedEvent.Trigger(hwnd)
-    
+            DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " removeWindow end\n")    
     member this.activateIndex(index, force) =
         let nextTab = this.ts.lorder.tryAt(index)
         nextTab.iter <| fun(nextTab) ->
@@ -503,7 +588,59 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
         window.setForegroundOrRestore(force)
         window.bringToTop()
 
-    member this.onTabMoved(hwnd, index) = movedEvent.Trigger(hwnd, index)
+    member private this.tabPath(Tab(hwnd)) = this.os.windowFromHwnd(hwnd).pid.processPath
+
+    /// Program path plus the part of the title after the last dash, so a program's windows (e.g. KiCad's editors) stay distinct.
+    member private this.tabKey(Tab(hwnd) as tab) =
+        let title = this.os.windowFromHwnd(hwnd).text
+        let i = [" — "; " – "; " - "] |> List.map (fun d -> title.LastIndexOf(d: string)) |> List.max
+        this.tabPath tab + "|" + (if i >= 0 then title.Substring(i + 3) else title)
+
+    member private this.rememberedPaths = Services.settings.getValue("rememberOrderPaths").cast<Set2<string>>()
+
+    /// Pairs each path with how many times it already appeared before it in the list.
+    member private this.numbered(paths:string list) =
+        paths |> List.mapi (fun i p -> (p, paths |> List.take i |> List.filter ((=) p) |> List.length))
+
+    /// Saves this group's window order (one entry per window); saved entries of windows not open now go after it.
+    member private this.saveTabOrder() =
+        let remembered = this.rememberedPaths
+        let current = this.ts.lorder.where(fun t -> remembered.contains(this.tabPath t)).map(this.tabKey).list
+        if current.IsEmpty.not then
+            let extras =
+                (Services.settings.getValue("tabOrder").cast<List2<string>>()).list
+                |> this.numbered
+                |> List.filter (fun (p, n) -> n >= (current |> List.filter ((=) p) |> List.length))
+                |> List.map fst
+            Services.settings.setValue("tabOrder", box(List2(current @ extras)))
+
+    /// A new tab goes after the tabs that came before it last time, so reopening windows rebuilds the old order.
+    /// A window may be added before it has a title; wait (up to ~3s) so its key is meaningful.
+    member private this.restoreTabOrderWhenTitled(hwnd, attempt) =
+        let titled = String.IsNullOrWhiteSpace(this.os.windowFromHwnd(hwnd).text) |> not
+        if titled || attempt >= 10 then this.restoreTabOrder(hwnd)
+        else
+            ThreadHelper.cancelablePostBack 300 (fun() ->
+                if this.windows.contains(hwnd) then this.restoreTabOrderWhenTitled(hwnd, attempt + 1)) |> ignore
+
+    member private this.restoreTabOrder(hwnd) =
+        let tab = Tab(hwnd)
+        let path = this.tabPath tab
+        if this.rememberedPaths.contains(path) then
+            let saved = (Services.settings.getValue("tabOrder").cast<List2<string>>()).list |> this.numbered
+            let rankOf key = saved |> List.tryFindIndex ((=) key) |> Option.defaultValue Int32.MaxValue
+            let others = this.ts.lorder.where((<>) tab).map(this.tabKey).list |> this.numbered
+            let key = this.tabKey tab
+            let mine = (key, others |> List.filter (fst >> (=) key) |> List.length)
+            let rank = rankOf mine
+            if rank = Int32.MaxValue then this.saveTabOrder()
+            else
+                let index = others |> List.filter (fun k -> rankOf k < rank) |> List.length
+                if index < others.Length then this.ts.moveTab(tab, index)
+
+    member this.onTabMoved(hwnd, index) =
+        this.saveTabOrder()
+        movedEvent.Trigger(hwnd, index)
 
     member x.exited = exitedEvent.Publish
     member this.bounds = boundsExport :> ICellOutput<_>
@@ -512,6 +649,10 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
     member this.added = addedEvent.Publish
     member this.moved = movedEvent.Publish
     member this.foregroundChanged = foregroundEvent.Publish
+    /// The top window moved or changed size, other than by the user dragging it.
+    member this.topMoved = topMovedEvent.Publish
+    /// Like topMoved, but before the group lines its other windows up with the top one.
+    member this.topMoving = topMovingEvent.Publish
     member this.flash = flashEvent.Publish
     member this.removed = removedEvent.Publish
     member this.lorder = this.ts.lorder.map(fun(Tab(hwnd)) -> hwnd)

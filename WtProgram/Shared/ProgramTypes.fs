@@ -22,6 +22,14 @@ type SettingsRec = {
     includedPaths: Set2<string>
     excludedPaths: Set2<string>
     autoGroupingPaths : Set2<string>
+    /// Programs whose tabs reopen in the position they had last time.
+    rememberOrderPaths : Set2<string>
+    /// Last known tab order, as program paths.
+    tabOrder : List2<string>
+    /// Regex patterns matched against the window title; matching windows are never grouped.
+    excludedTitlePatterns: Set2<string>
+    /// Window class names that are never grouped.
+    excludedClasses: Set2<string>
     version: string
     tabAppearance: TabAppearanceInfo
     runAtStartup: bool
@@ -35,6 +43,7 @@ type SettingsRec = {
     autoHide: bool
     enableShiftScroll: bool
     tabsInTitleBar: bool
+    showNewTabButton: bool
     alignment: string
     dragToGroupKey: string
     }
@@ -57,6 +66,9 @@ type IFilterService =
     abstract member isTabbingEnabledForAllProcessesByDefault : bool with get, set
     abstract member setIsTabbingEnabledForProcess : string -> bool -> unit
     abstract member getIsTabbingEnabledForProcess : string -> bool
+    /// Adds a title regex / window class to the grouping exclusions.
+    abstract member excludeTitlePattern : string -> unit
+    abstract member excludeClass : string -> unit
     /// Windows the user grouped by hand get tabs even if tabbing is off for their program.
     abstract member isManuallyGrouped : IntPtr -> bool
     abstract member setManuallyGrouped : IntPtr -> bool -> unit
@@ -69,6 +81,7 @@ type SettingsViewType =
     | AboutSettings
     | LayoutSettings
     | HotKeySettings
+    | ExclusionSettings
 
 type ISettingsView =
     abstract key : SettingsViewType
@@ -98,6 +111,8 @@ type IProgram =
     abstract member appWindows : List2<IntPtr>
     abstract member getAutoGroupingEnabled : string -> bool
     abstract member setAutoGroupingEnabled : string -> bool -> unit
+    /// Starts the program and puts its new window in the group with this hwnd.
+    abstract member launchInGroup : IntPtr * string -> unit
     abstract member tabAppearanceInfo : TabAppearanceInfo
     abstract member defaultTabAppearanceInfo : TabAppearanceInfo
     abstract member darkModeTabAppearanceInfo : TabAppearanceInfo

@@ -210,9 +210,12 @@ type Program() as this =
         //need to add this now so we don't end up creating another group for it while waiting for the WgnWindowAdded notification
         isDroppedAndAwaitingGrouping.map(fun s -> s.remove hwnd)
         let withDelay = not isDropped && isNewGroup && delayTabExeNames.contains(window.pid.exeName)
+        (DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " " + (sprintf "addWindowToGroup %x %s" (int hwnd) window.text) + "\n"))
         group.addWindow(hwnd, withDelay)
+        (DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " " + "addWindowToGroup done" + "\n"))
 
     member this.receive message =
+        (DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " " + (sprintf "receive %A" message) + "\n"))
         match message with
         | WinEvent(hwnd, evt) -> ()
         | ShellEvent(hwnd, evt) ->
@@ -318,7 +321,11 @@ type Program() as this =
             else
                 this.saveSettingsAndUpdateAppWindows <| fun s -> { s with autoGroupingPaths = s.autoGroupingPaths.remove procPath }
   
-        member x.tabAppearanceInfo = 
+        member x.launchInGroup(groupHwnd, processPath) =
+            this.desktop.groups.tryFind(fun g -> g.hwnd = groupHwnd).iter <| fun group ->
+                launcher.launch(group, List2([(processPath, None)]))
+
+        member x.tabAppearanceInfo =
             settingsManager.settings.tabAppearance
 
         member x.defaultTabAppearanceInfo = settingsManager.defaultTabAppearance

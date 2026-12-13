@@ -5,6 +5,22 @@ open System.Windows.Forms
 open System.Diagnostics
 open Bemo.Win32.Forms
 
+/// Applies the caption/title bar changes of windows entering or leaving a group off the UI thread
+/// (they wait for the window to repaint its frame). Only the latest wish per window counts and
+/// the changes run one at a time, so a window that leaves and joins a group again ends up right.
+module private WindowFrameChanges =
+    let private wanted = System.Collections.Concurrent.ConcurrentDictionary<IntPtr, bool>()
+    let private gate = obj()
+    let apply (hwnd:IntPtr) (inGroup:bool) =
+        wanted.[hwnd] <- inGroup
+        ThreadHelper.queueBackground <| fun() ->
+            lock gate <| fun() ->
+                match wanted.TryGetValue(hwnd) with
+                | true, inGroup ->
+                    Win32Helper.SetCaptionHidden(hwnd, inGroup)
+                    if not inGroup then Win32Helper.SetMaximizedTitleBarExtended(hwnd, false)
+                | _ -> ()
+
 type TabStripDecorator(group:WindowGroup) as this =
     let os = OS()
     let Cell = CellScope(false, true)
@@ -13,6 +29,7 @@ type TabStripDecorator(group:WindowGroup) as this =
     let dragPtCell = Cell.create(Pt.empty)
     let mutable lastCaptionColor : Color option = None
     let mutable captionColorRetry : IDisposable option = None
+    let mutable placementRetry : IDisposable option = None
     let dropTarget = Cell.create(None)
     let mouseEvent = Event<_>()
     let _ts = TabStrip(this :> ITabStripMonitor)
@@ -62,20 +79,36 @@ type TabStripDecorator(group:WindowGroup) as this =
             // this waits for the window to repaint its frame, which a window that is still starting
             // up may take a while to do; don't hold up the group (and the tab strip) meanwhile
             if this.tabsInTitleBar then
-                ThreadHelper.queueBackground <| fun() -> Win32Helper.SetCaptionHidden(hwnd, true)
+                WindowFrameChanges.apply hwnd true
 
         group.removed.Add <| fun hwnd ->
-            Win32Helper.SetCaptionHidden(hwnd, false)
+            // like in added: waiting for the window to repaint its frame must not block the group
+            WindowFrameChanges.apply hwnd false
+
+        // Windows puts a maximized window back in its standard place when its frame changes (as
+        // when the app redraws its menu bar); move it again before anything else
+        group.topMoving.Add <| fun() ->
+            group.zorder.value.tryHead.iter this.extendMaximizedTitleBar
+
+        group.topMoved.Add <| fun() ->
+            this.updateTsPlacement()
+
+        this.ts.showNewTabButton <- Services.settings.getValue("showNewTabButton").cast<bool>()
+        Services.settings.notifyValue "showNewTabButton" <| fun value ->
+            this.invokeAsync <| fun() -> this.ts.showNewTabButton <- value.cast<bool>()
 
         Services.settings.notifyValue "tabsInTitleBar" <| fun _ ->
             this.invokeAsync <| fun() ->
                 this.updateHiddenCaptions()
+                if this.tabsInTitleBar.not then
+                    group.windows.items.iter <| fun hwnd -> Win32Helper.SetMaximizedTitleBarExtended(hwnd, false)
                 this.updateTsPlacement()
 
         group.exited.Add <| fun() ->
-            group.windows.items.iter <| fun hwnd -> Win32Helper.SetCaptionHidden(hwnd, false)
+            group.windows.items.iter <| fun hwnd ->
+                Win32Helper.SetCaptionHidden(hwnd, false)
+                Win32Helper.SetMaximizedTitleBarExtended(hwnd, false)
             Services.dragDrop.unregisterTarget(this.ts.hwnd)
-    
 
     member private this.tabSlide =
         dragInfoCell.value.map <| fun dragInfo ->
@@ -84,9 +117,37 @@ type TabStripDecorator(group:WindowGroup) as this =
     member private this.updateTsSlide() =
         this.ts.slide <- this.tabSlide
 
-    member private this.updateTsPlacement() = 
+    /// Gives the maximized windows of the group a title bar as high as when they are not
+    /// maximized (Windows hides its top above the screen), so the tabs keep their height.
+    /// Only windows with a standard title bar, which is where the tabs go.
+    member private this.extendMaximizedTitleBars() =
+        // the visible top window first
+        let top = group.zorder.value.tryHead
+        top.iter this.extendMaximizedTitleBar
+        group.windows.items.where(fun hwnd -> Some(hwnd) <> top).iter this.extendMaximizedTitleBar
+
+    member private this.extendMaximizedTitleBar hwnd =
+        if this.tabsInTitleBar && WinUserApi.IsZoomed(hwnd) then
+            let mutable bounds = Rectangle.Empty
+            if Win32Helper.TryGetTitleBarBounds(hwnd, &bounds) then
+                Win32Helper.SetMaximizedTitleBarExtended(hwnd, true)
+
+    member private this.updateTsPlacement() =
+        this.extendMaximizedTitleBars()
         if group.bounds.value.IsNone then
             this.ts.visible <- false
+        // the KiCad title bar mod takes the maximized state away for a moment while the app redraws
+        // its menu bar: the title bar then has the height of a window that is not maximized, and the
+        // tabs would take it until the next move; keep them where they are and look again shortly
+        elif group.zorder.value.tryHead.exists(fun hwnd -> WinUserApi.GetProp(hwnd, "MaximizedFullTitleBar_Changing") <> IntPtr.Zero) then
+            if placementRetry.IsNone then
+                placementRetry <- Some(ThreadHelper.cancelablePostBack 20 <| fun() ->
+                    placementRetry <- None
+                    this.invokeAsync <| fun() -> this.updateTsPlacement())
+        // a top window that is hidden (being closed) has no title bar to measure, and the tabs would
+        // jump to the window's edge until the next window comes on top
+        elif this.tabsInTitleBar && group.zorder.value.tryHead.exists(fun hwnd -> WinUserApi.IsWindowVisible(hwnd).not) then
+            ()
         else
             this.ts.setPlacement(this.placement)
             this.ts.visible <- true
@@ -125,9 +186,12 @@ type TabStripDecorator(group:WindowGroup) as this =
                     // The window's own icon is drawn even when asked not to, so the tabs must cover it.
                     // A bordered window's icon starts past the margin; a maximized one has no border and
                     // its icon starts at the screen edge, so there the margin is painted over instead.
-                    let left, leading =
-                        if WinUserApi.IsZoomed(hwnd) then 0, Some(margin, this.captionColor hwnd bounds)
-                        else margin, None
+                    // A maximized window's title bar starts at the screen edge, so the tabs keep some
+                    // padding from the screen's left edge.
+                    let left, leading, top =
+                        // the padding from the screen's left edge matches the one from its top
+                        if WinUserApi.IsZoomed(hwnd) then 0, Some(Dpi.px 3, this.captionColor hwnd bounds), top
+                        else margin, None, top
                     let rect = Rect(Pt(bounds.X + left, bounds.Y + top), Sz(bounds.Width - left - right, bounds.Height - top))
                     if rect.size.width > 0 && rect.size.height > 0 then Some(rect, leading) else None
                 else None
@@ -305,7 +369,28 @@ type TabStripDecorator(group:WindowGroup) as this =
                 flags = checked(isGrouped)
             })
                  
-        let closeTabItem = 
+        // exclusions win over manual grouping, so release the window first
+        let excludeTitleItem =
+            CmiRegular({
+                text = FluentUI.text "MenuExcludeTitle"
+                image = None
+                click = fun() ->
+                    Services.filter.setManuallyGrouped hwnd false
+                    Services.filter.excludeTitlePattern ("^" + System.Text.RegularExpressions.Regex.Escape(window.text).Replace("\\ ", " ") + "$")
+                flags = List2()
+            })
+
+        let excludeClassItem =
+            CmiRegular({
+                text = String.Format(FluentUI.text "MenuExcludeClass", window.className)
+                image = None
+                click = fun() ->
+                    Services.filter.setManuallyGrouped hwnd false
+                    Services.filter.excludeClass window.className
+                flags = List2()
+            })
+
+        let closeTabItem =
             CmiRegular({
                 text = FluentUI.text "MenuClose"
                 image = None
@@ -362,6 +447,8 @@ type TabStripDecorator(group:WindowGroup) as this =
             Some(CmiSeparator)
             Some(removeTabsItem)
             Some(groupTabsItem)
+            Some(excludeTitleItem)
+            Some(excludeClassItem)
             Some(CmiSeparator)
             Some(managerItem)
         ]).choose(id)
@@ -438,6 +525,12 @@ type TabStripDecorator(group:WindowGroup) as this =
 
         member x.tabClose(Tab(hwnd)) =
             os.windowFromHwnd(hwnd).close()
+
+        // like Groupy: a new window of the active tab's program, opened as a tab of this group
+        member x.newTab() =
+            if group.windows.count > 0 then
+                let processPath = os.windowFromHwnd(group.topWindow).pid.processPath
+                Services.program.launchInGroup(group.hwnd, processPath)
 
         member x.windowMsg(msg) = 
             ()

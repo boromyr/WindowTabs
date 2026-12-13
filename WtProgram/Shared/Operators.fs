@@ -1,4 +1,9 @@
 ﻿namespace Bemo
+
+/// Temporary debug log; never throws (the file may be locked by a reader).
+module DbgLog =
+    let write (line:string) =
+        try System.IO.File.AppendAllText("C:\\temp\\wt.log", line) with _ -> ()
 open System
 open System.Collections
 open System.Collections.Generic

@@ -1,4 +1,4 @@
-namespace Bemo
+﻿namespace Bemo
 open System
 open System.Drawing
 open System.IO
@@ -19,6 +19,7 @@ type DesktopManagerForm() =
         ("", "Programs", SettingsViewType.ProgramSettings, fun () -> ProgramView() :> ISettingsView)
         ("", "Appearance", SettingsViewType.AppearanceSettings, fun () -> AppearanceView() :> ISettingsView)
         ("", "Behavior", SettingsViewType.HotKeySettings, fun () -> HotKeyView() :> ISettingsView)
+        ("", "Exclusions", SettingsViewType.ExclusionSettings, fun () -> ExclusionsView() :> ISettingsView)
         ("", "Workspace", SettingsViewType.LayoutSettings, fun () -> WorkspaceView() :> ISettingsView)
         ("", "Diagnostics", SettingsViewType.DiagnosticsSettings, fun () -> DiagnosticsView() :> ISettingsView)
         ("", "About", SettingsViewType.AboutSettings, fun () -> AboutView() :> ISettingsView)
@@ -86,7 +87,7 @@ type DesktopManagerForm() =
     let sidebar =
         let panel = Panel()
         panel.Dock <- DockStyle.Left
-        panel.Width <- Dpi.px 280
+        panel.Width <- Dpi.px 200
         panel.BackColor <- FluentTheme.Background
         panel.Padding <- Padding(Dpi.px 12, Dpi.px 16, Dpi.px 8, Dpi.px 16)
 

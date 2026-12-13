@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <OutputType>WinExe</OutputType>
@@ -70,6 +70,8 @@
     <Compile Include="Workspace/WorkspaceView.fs" />
     <Compile Include="ManagerViewService/Views/AppearanceView.fs" />
     <Compile Include="ManagerViewService/Views/BehaviorView.fs" />
+    <Compile Include="ManagerViewService/Views/ExclusionsView.fs" />
+
     <Compile Include="ManagerViewService/Views/DiagnosticsView.fs" />
     <Compile Include="ManagerViewService/Views/AboutView.fs" />
     <Compile Include="ManagerViewService/Views/LicenseView.fs" />

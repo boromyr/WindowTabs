@@ -7,6 +7,7 @@ type FilterService() as this =
         let names = Set2(List2(["taskmgr.exe"]))
         if System.Diagnostics.Debugger.IsAttached then names.add("devenv.exe") else names
     // read and written on the main thread only
+    let regexCache = System.Collections.Concurrent.ConcurrentDictionary<string, Text.RegularExpressions.Regex>()
     let mutable manuallyGrouped = Set2<IntPtr>()
 
     member this.includedPaths 
@@ -70,8 +71,30 @@ type FilterService() as this =
         else
             this.includedPaths.contains(processPath)
 
-    member this.isTabbableWindow(window:Window) = 
-        (manuallyGrouped.contains(window.hwnd) || this.getIsTabbingEnabledForProcess(window.pid.processPath)) &&
+    member this.excludedTitlePatterns
+        with get() = Services.settings.getValue("excludedTitlePatterns").cast<Set2<string>>()
+        and set(value) = Services.settings.setValue("excludedTitlePatterns", box(value))
+
+    member this.excludedClasses
+        with get() = Services.settings.getValue("excludedClasses").cast<Set2<string>>()
+        and set(value) = Services.settings.setValue("excludedClasses", box(value))
+
+    member this.isExcludedByTitleOrClass(window:Window) =
+        let patterns = this.excludedTitlePatterns.items
+        let classes = this.excludedClasses
+        (classes.items.length > 0 && classes.contains(window.className)) ||
+        (patterns.length > 0 &&
+            let title = window.text
+            patterns.any(fun pattern ->
+                // an invalid regex or a timeout simply never matches
+                try
+                    regexCache.GetOrAdd(pattern, fun p ->
+                        Text.RegularExpressions.Regex(p, Text.RegularExpressions.RegexOptions.IgnoreCase, TimeSpan.FromMilliseconds(50.0))).IsMatch(title)
+                with _ -> false))
+
+    member this.isTabbableWindow(window:Window) =
+        (manuallyGrouped.contains(window.hwnd) ||
+            (this.getIsTabbingEnabledForProcess(window.pid.processPath) && this.isExcludedByTitleOrClass(window).not)) &&
         this.isAppWindow(window)
 
     interface IFilterService with
@@ -110,6 +133,14 @@ type FilterService() as this =
 
         member x.getIsTabbingEnabledForProcess(processPath) = 
             this.getIsTabbingEnabledForProcess(processPath)
+
+        member x.excludeTitlePattern pattern =
+            this.excludedTitlePatterns <- this.excludedTitlePatterns.add pattern
+            Services.program.refresh().ignore
+
+        member x.excludeClass className =
+            this.excludedClasses <- this.excludedClasses.add className
+            Services.program.refresh().ignore
 
         member x.isManuallyGrouped(hwnd) = manuallyGrouped.contains(hwnd)
 

@@ -14,6 +14,7 @@ type Settings(isStandAlone) as this =
     let mutable hasExistingSettings = false
     let settingChangedEvent = Event<string* obj>()
     let valueCache = Dictionary<string, obj>()
+    let sync = obj()
     let fileName = "WindowTabsSettings.txt"
 
     do
@@ -38,16 +39,21 @@ type Settings(isStandAlone) as this =
 
     member this.settingsString
         with get() = 
-            if cachedSettingsString.IsNone then 
-                cachedSettingsString <- (if this.fileExists then Some(File.ReadAllText(this.path)) else None)
-            cachedSettingsString
+            lock sync <| fun() ->
+                if cachedSettingsString.IsNone then 
+                    cachedSettingsString <- (if this.fileExists then Some(File.ReadAllText(this.path)) else None)
+                cachedSettingsString
 
         and set(newSettings : string option) =
             let settingsDir = Path.GetDirectoryName(this.path)
             if Directory.Exists(settingsDir).not then
                 Directory.CreateDirectory(settingsDir).ignore
-            File.WriteAllText(this.path, newSettings.Value)
-            this.clearCaches()
+            lock sync <| fun() ->
+                // write beside the file, then swap: a crash can never leave a truncated settings file
+                let tempPath = this.path + ".tmp"
+                File.WriteAllText(tempPath, newSettings.Value)
+                File.Move(tempPath, this.path, true)
+                this.clearCaches()
             
     member this.settingsJson
         with get() = 
@@ -120,6 +126,10 @@ type Settings(isStandAlone) as this =
                         includedPaths = Set2(settingsJson.getStringArray("includedPaths").def(List2()))
                         excludedPaths = Set2(settingsJson.getStringArray("excludedPaths").def(List2()))
                         autoGroupingPaths = Set2(settingsJson.getStringArray("autoGroupingPaths").def(List2()))
+                        rememberOrderPaths = Set2(settingsJson.getStringArray("rememberOrderPaths").def(List2()))
+                        tabOrder = settingsJson.getStringArray("tabOrder").def(List2())
+                        excludedTitlePatterns = Set2(settingsJson.getStringArray("excludedTitlePatterns").def(List2()))
+                        excludedClasses = Set2(settingsJson.getStringArray("excludedClasses").def(List2()))
                         licenseKey = settingsJson.getString("licenseKey").def("")
                         ticket = settingsJson.getString("ticket")
                         runAtStartup = settingsJson.getBool("runAtStartup").def(hasExistingSettings.not)
@@ -133,6 +143,7 @@ type Settings(isStandAlone) as this =
                         autoHide = settingsJson.getBool("autoHide").def(true)
                         enableShiftScroll = settingsJson.getBool("enableShiftScroll").def(true)
                         tabsInTitleBar = settingsJson.getBool("tabsInTitleBar").def(true)
+                        showNewTabButton = settingsJson.getBool("showNewTabButton").def(true)
                         version = settingsJson.getString("version").def(String.Empty)
                         alignment = settingsJson.getString("alignment").def("Center")
                         dragToGroupKey = settingsJson.getString("dragToGroupKey").def("Ctrl")
@@ -183,9 +194,14 @@ type Settings(isStandAlone) as this =
             settingsJson.setBool("autoHide", settings.autoHide)
             settingsJson.setBool("enableShiftScroll", settings.enableShiftScroll)
             settingsJson.setBool("tabsInTitleBar", settings.tabsInTitleBar)
+            settingsJson.setBool("showNewTabButton", settings.showNewTabButton)
             settingsJson.setStringArray("includedPaths", settings.includedPaths.items)
             settingsJson.setStringArray("excludedPaths", settings.excludedPaths.items)
             settingsJson.setStringArray("autoGroupingPaths", settings.autoGroupingPaths.items)
+            settingsJson.setStringArray("rememberOrderPaths", settings.rememberOrderPaths.items)
+            settingsJson.setStringArray("tabOrder", settings.tabOrder)
+            settingsJson.setStringArray("excludedTitlePatterns", settings.excludedTitlePatterns.items)
+            settingsJson.setStringArray("excludedClasses", settings.excludedClasses.items)
             let appearanceObject =
                 let appearance = settings.tabAppearance
                 let obj = JObject()
@@ -205,20 +221,23 @@ type Settings(isStandAlone) as this =
     interface ISettings with
 
         member x.setValue((key,value)) =
-            valueCache.Remove(key).ignore
-            let settings = x.settings
-            let settings = Serialize.writeField settings key value
-            x.settings <- unbox<SettingsRec>(settings)
+            lock sync <| fun() ->
+                valueCache.Remove(key).ignore
+                let settings = x.settings
+                let settings = Serialize.writeField settings key value
+                x.settings <- unbox<SettingsRec>(settings)
+            // outside the lock: listeners may call back into settings from other threads
             settingChangedEvent.Trigger(key, value)
 
         member x.getValue(key) = 
-            match valueCache.GetValue(key) with
-            | None ->
-                let settings = x.settings
-                let value = Serialize.readField settings key
-                valueCache.Add(key, value)
-                value
-            | Some(value) -> value
+            lock sync <| fun() ->
+                match valueCache.GetValue(key) with
+                | None ->
+                    let settings = x.settings
+                    let value = Serialize.readField settings key
+                    valueCache.Add(key, value)
+                    value
+                | Some(value) -> value
 
         member x.notifyValue key f =
             settingChangedEvent.Publish.Add <| fun(changedKey, value) ->

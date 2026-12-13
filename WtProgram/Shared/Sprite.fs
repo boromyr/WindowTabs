@@ -10,10 +10,12 @@ type ISprite =
 module Sprite = 
     type ISprite with
         member this.render : Img =
-            let image = this.image.clone()
-            let gr = image.graphics
+            let image =
+                use source = this.image
+                source.clone()
+            use gr = image.graphics
             let draw (childLocation:Pt, child:ISprite) = 
-                let image = child.render
+                use image = child.render
                 do  gr.DrawImageUnscaled(image.bitmap, childLocation.Point) 
             do  this.children.reverse.iter draw
             image
@@ -26,7 +28,8 @@ module Sprite =
             match hitPath with
             | Some(path) -> Some(path)
             | None ->
-                if this.image.containsPoint(pt) 
+                use image = this.image
+                if image.containsPoint(pt) 
                 then Some(path)
                 else None
 

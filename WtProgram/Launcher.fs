@@ -14,47 +14,58 @@ open Bemo.Win32
 open Newtonsoft.Json
 open Newtonsoft.Json.Linq
     
-type LaunchGroup(gi:IGroup, commands:List2<_>) as this =
-    
+type LaunchGroup(gi:IGroup, commands:List2<string * string option>) as this =
+
     let pidsCell = ref (Set2())
+    // Many programs (Explorer, browsers) hand a new window over to a process already running,
+    // so a window of the same program that shows up soon after the launch also counts.
+    let paths = Set2(commands.map(fun (cmd, _) -> cmd.ToLowerInvariant()))
+    let deadline = DateTime.Now.AddSeconds(10.0)
     member this.group = gi
     member this.pids = pidsCell.Value
-    member this.removePid(id) = pidsCell := pidsCell.Value.remove id
-    member this.run(fileName, arguments:string option) =
+    member this.isExpired = DateTime.Now > deadline
+    member this.matches(window:Window) =
+        pidsCell.Value.contains(window.pid.pid) ||
+        paths.contains(window.pid.processPath.ToLowerInvariant())
+    member this.run(fileName:string, arguments:string option) =
         let psi = ProcessStartInfo()
         psi.UseShellExecute <- true
         psi.FileName <- fileName
+        psi.WorkingDirectory <- Path.GetDirectoryName(fileName)
         if arguments.IsSome then
             psi.Arguments <- arguments.Value
 
-        let proc = Process.Start(psi)
-        proc.Refresh()
-        proc.Id
+        try
+            match Process.Start(psi) with
+            | null -> None
+            | proc -> Some(proc.Id)
+        with _ -> None
 
     member this.launch() =
-        pidsCell := Set2(commands.map <| fun(cmd,args) ->
-            this.run(cmd, args)
-        )
+        pidsCell := Set2(commands.choose(fun(cmd,args) -> this.run(cmd, args)))
 
 type Launcher() as this =
     let Cell = CellScope()
     let groupsCell = Cell.create(Set2<LaunchGroup>())
+
+    member private this.removeExpired() =
+        if groupsCell.value.items.any(fun lg -> lg.isExpired) then
+            groupsCell.map(fun s -> Set2(s.items.where(fun lg -> lg.isExpired.not)))
 
     member this.launch(group, commands) =
         let lg = LaunchGroup(group, commands)
         groupsCell.map(fun s -> s.add lg)
         lg.launch()
 
-    member this.isLaunching(group) = groupsCell.value.items.any(fun lg -> lg.group = group)
+    member this.isLaunching(group) =
+        this.removeExpired()
+        groupsCell.value.items.any(fun lg -> lg.group = group)
 
+    /// The group a window opened by a launch goes to; each launch places one window.
     member this.findGroup(window:Window) =
-        let pid = window.pid.pid
-        let lg = groupsCell.value.items.tryFind(fun lg -> lg.pids.contains(pid))
-        match lg with
-        | Some(lg) -> 
-            lg.removePid(pid)
-            if lg.pids.count = 0 then
-                groupsCell.map(fun s -> s.remove lg)
-            let group = lg.group
-            Some(Some(group))
+        this.removeExpired()
+        match groupsCell.value.items.tryFind(fun lg -> lg.matches(window)) with
+        | Some(lg) ->
+            groupsCell.map(fun s -> s.remove lg)
+            Some(Some(lg.group))
         | None -> None

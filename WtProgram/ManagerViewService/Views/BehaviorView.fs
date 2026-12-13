@@ -65,10 +65,12 @@ type HotKeyView() =
             toggle "isTabbingEnabledForAllProcessesByDefault" (prop<IFilterService, bool>(Services.filter, "isTabbingEnabledForAllProcessesByDefault"))
             toggle "autoHide" (settingsProperty "autoHide")
             toggle "tabsInTitleBar" (settingsProperty "tabsInTitleBar")
+            toggle "showNewTabButton" (settingsProperty "showNewTabButton")
             card "alignment" (settingsDropDown "alignment" [("Left", FluentUI.text "AlignLeft"); ("Center", FluentUI.text "AlignCenter"); ("Right", FluentUI.text "AlignRight")])
 
             FluentUI.settingCard (FluentUI.text "dragToGroupKey") (Some (FluentUI.text "dragToGroupKeyDescription"))
                 (settingsDropDown "dragToGroupKey" [("Ctrl", FluentUI.text "KeyCtrl"); ("Shift", FluentUI.text "KeyShift"); ("Alt", FluentUI.text "KeyAlt"); ("None", FluentUI.text "Off")])
+
 
             FluentUI.sectionHeader (FluentUI.text "SectionTasks")
             toggle "combineIconsInTaskbar" (settingsProperty "combineIconsInTaskbar")
