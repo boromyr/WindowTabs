@@ -1,9 +1,10 @@
 ﻿namespace Bemo
 
-/// Temporary debug log; never throws (the file may be locked by a reader).
-module DbgLog =
-    let write (line:string) = ()
-        // try System.IO.File.AppendAllText("C:\\temp\\wt.log", line) with _ -> ()
+/// Debug-only trace (Debug.WriteLine); calls are removed from Release builds, arguments included.
+type DbgLog =
+    [<System.Diagnostics.Conditional("DEBUG")>]
+    static member write (line:string) = System.Diagnostics.Debug.Write line
+
 open System
 open System.Collections
 open System.Collections.Generic

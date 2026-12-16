@@ -6,9 +6,10 @@
     <AssemblyName>WindowTabs</AssemblyName>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>Resources\Bemo.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
-    <SatelliteResourceLanguages>en;ja-JP;it</SatelliteResourceLanguages>
+    <SatelliteResourceLanguages>en;ja-JP;it;es;fr;de</SatelliteResourceLanguages>
     <WarningLevel>3</WarningLevel>
     <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
@@ -74,7 +75,6 @@
 
     <Compile Include="ManagerViewService/Views/DiagnosticsView.fs" />
     <Compile Include="ManagerViewService/Views/AboutView.fs" />
-    <Compile Include="ManagerViewService/Views/LicenseView.fs" />
     <Compile Include="ManagerViewService/Views/ProgramView.fs" />
     <Compile Include="ManagerViewService/DesktopManagerForm.fs" />
     <Compile Include="ManagerViewService/ManagerViewService.fs" />
@@ -101,6 +101,9 @@
     <EmbeddedResource Include="Properties/Resources.resx" ManifestResourceName="Properties.Resources" />
     <EmbeddedResource Include="Properties/Resources.ja-JP.resx" ManifestResourceName="Properties.Resources.ja-JP" />
     <EmbeddedResource Include="Properties/Resources.it.resx" ManifestResourceName="Properties.Resources.it" />
+    <EmbeddedResource Include="Properties/Resources.es.resx" ManifestResourceName="Properties.Resources.es" />
+    <EmbeddedResource Include="Properties/Resources.fr.resx" ManifestResourceName="Properties.Resources.fr" />
+    <EmbeddedResource Include="Properties/Resources.de.resx" ManifestResourceName="Properties.Resources.de" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="Interop.SHDocVw">

@@ -17,8 +17,9 @@ type AboutView() =
             FluentUI.settingCard "WindowTabs" (Some(FluentUI.text "AboutDescription")) (Label())
             FluentUI.sectionHeader (FluentUI.text "AboutLinks")
             linkCard "GitHub" "github.com/boromyr/WindowTabs" "https://github.com/boromyr/WindowTabs"
-            linkCard (FluentUI.text "AboutOriginal") "Maurice Flanagan - github.com/mauricef/WindowTabs" "https://github.com/mauricef/WindowTabs"
-            linkCard (FluentUI.text "AboutFork") "leafOfTree - github.com/leafOfTree/WindowTabs" "https://github.com/leafOfTree/WindowTabs"
+            linkCard (FluentUI.text "AboutOriginal") "Maurice Flanagan / Bemo Software - github.com/mauricef/WindowTabs" "https://github.com/mauricef/WindowTabs"
+            linkCard (FluentUI.text "AboutEarlier") "redgis, payaneco, leafOfTree - github.com/leafOfTree/WindowTabs" "https://github.com/leafOfTree/WindowTabs"
+            linkCard (FluentUI.text "AboutNotices") "THIRD-PARTY-NOTICES.md" "https://github.com/boromyr/WindowTabs/blob/master/THIRD-PARTY-NOTICES.md"
         ]
 
     interface ISettingsView with

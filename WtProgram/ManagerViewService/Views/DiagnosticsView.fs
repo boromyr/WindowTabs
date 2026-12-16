@@ -35,7 +35,7 @@ type DiagnosticsView() as this =
         let fileName = "WindowTabsSettings.txt"
         let settingsFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WindowTabs")
         let settingsFile = Path.Combine(settingsFolder, fileName)
-        let targetFile = Path.Combine(".", fileName)
+        let targetFile = Path.Combine(AppContext.BaseDirectory, fileName)
         try
             File.Copy(settingsFile, targetFile, false)
             MessageBox.Show(FluentUI.text "SettingsFileCopiedMessage", FluentUI.text "Copied").ignore

@@ -66,6 +66,7 @@ type HotKeyView() =
             toggle "autoHide" (settingsProperty "autoHide")
             toggle "tabsInTitleBar" (settingsProperty "tabsInTitleBar")
             toggle "showNewTabButton" (settingsProperty "showNewTabButton")
+            FluentUI.settingCard (resources.GetString("Language")) (Some(resources.GetString("LanguageHint"))) (settingsDropDown "language" [("auto", FluentUI.text "LanguageAuto"); ("en", "English"); ("it", "Italiano"); ("es", "Español"); ("fr", "Français"); ("de", "Deutsch"); ("ja-JP", "日本語")])
             card "alignment" (settingsDropDown "alignment" [("Left", FluentUI.text "AlignLeft"); ("Center", FluentUI.text "AlignCenter"); ("Right", FluentUI.text "AlignRight")])
 
             FluentUI.settingCard (FluentUI.text "dragToGroupKey") (Some (FluentUI.text "dragToGroupKeyDescription"))

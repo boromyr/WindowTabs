@@ -17,8 +17,6 @@ type IServiceAsyncResult =
     abstract member onCompleted : (obj -> unit) -> unit
 
 type SettingsRec = {
-    licenseKey: string
-    ticket: string option
     includedPaths: Set2<string>
     excludedPaths: Set2<string>
     autoGroupingPaths : Set2<string>
@@ -45,13 +43,9 @@ type SettingsRec = {
     tabsInTitleBar: bool
     showNewTabButton: bool
     alignment: string
+    language: string
     dragToGroupKey: string
     }
-
-type ILicenseManager =
-    abstract member isLicensed : bool
-    abstract member licenseKey : string with get,set
-    abstract member setTicketString : string -> unit
 
 type ISettings =
     abstract member setValue: (string * obj) -> unit
@@ -75,7 +69,6 @@ type IFilterService =
 
 type SettingsViewType =
     | ProgramSettings
-    | LicenseSettings
     | AppearanceSettings
     | DiagnosticsSettings
     | AboutSettings
@@ -122,8 +115,6 @@ type IProgram =
     abstract member setHotKey: string -> int -> unit
     abstract member getHotKey: string -> int
     [<ServiceMethod(async=true)>]
-    abstract member notifyNewVersion : unit -> unit
-    abstract member newVersion : IEvent<unit>
     abstract member suspendTabMonitoring : unit -> unit
     abstract member resumeTabMonitoring : unit -> unit
     abstract member llMouse : IEvent<int32 * IntPtr>

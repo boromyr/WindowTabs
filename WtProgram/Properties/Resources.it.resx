@@ -159,9 +159,6 @@
   <data name="enableTabs" xml:space="preserve">
     <value>Schede</value>
   </data>
-  <data name="Feedback" xml:space="preserve">
-    <value>Feedback...</value>
-  </data>
   <data name="groupWindowsInSwitcher" xml:space="preserve">
     <value>Raggruppa le finestre nel selettore attività di WindowTabs</value>
   </data>
@@ -337,7 +334,7 @@
     <value>Copiato negli appunti</value>
   </data>
   <data name="CopiedToClipboardMessage" xml:space="preserve">
-    <value>Incolla (CTRL + V) in un'e-mail e inviala a 'support@windowtabs.com'</value>
+    <value>Incolla (CTRL + V) in una issue su github.com/boromyr/WindowTabs</value>
   </data>
   <data name="Copied" xml:space="preserve">
     <value>Copiato</value>
@@ -449,5 +446,20 @@
   </data>
   <data name="ExclusionUpdate" xml:space="preserve">
     <value>Modifica</value>
+  </data>
+  <data name="Language" xml:space="preserve">
+    <value>Lingua</value>
+  </data>
+  <data name="LanguageHint" xml:space="preserve">
+    <value>Ha effetto dopo il riavvio di WindowTabs.</value>
+  </data>
+  <data name="LanguageAuto" xml:space="preserve">
+    <value>Predefinita di sistema</value>
+  </data>
+  <data name="AboutEarlier" xml:space="preserve">
+    <value>Fork precedenti</value>
+  </data>
+  <data name="AboutNotices" xml:space="preserve">
+    <value>Avvisi di terze parti</value>
   </data>
 </root>

@@ -59,6 +59,16 @@ type Program() as this =
     let delayTabExeNames = Set2(List2(["outlook.exe"]))
 
     let settingsManager = Settings(isStandAlone)
+    // UI language: "auto" keeps the Windows display language; resources are looked up per thread.
+    do
+        match Services.settings.getValue("language").cast<string>() with
+        | "auto" | null | "" -> ()
+        | code ->
+            try
+                let culture = System.Globalization.CultureInfo(code)
+                System.Globalization.CultureInfo.DefaultThreadCurrentUICulture <- culture
+                System.Threading.Thread.CurrentThread.CurrentUICulture <- culture
+            with _ -> ()
 
     let keepAliveCell = Cell.create(List2())
     let keepAlive (obj:obj) =
@@ -72,7 +82,6 @@ type Program() as this =
     // KiCad hides its other windows for over a second while it opens a footprint or symbol editor
     let hiddenGraceMs = 2000
     let windowNameOverride = Cell.create(Map2())
-    let notifyNewVersionEvt = Event<_>()
     let launcher = Launcher()
    
     let isFirstRun = settingsManager.fileExists.not
@@ -299,7 +308,6 @@ type Program() as this =
     member this.isInGroup hwnd : bool =
         this.desktop.groups.any(fun group -> group.windows.contains((=)hwnd))
 
-    member this.notifyNewVersion = notifyNewVersionEvt.Publish
     
     member this.refresh() = this.receive(Timer)
 
@@ -381,8 +389,6 @@ type Program() as this =
         member x.ping() = 
             ()
 
-        member x.notifyNewVersion() = notifyNewVersionEvt.Trigger()
-        member x.newVersion = notifyNewVersionEvt.Publish
         member x.llMouse = llMouseEvent.Publish
 
     interface IDesktopNotification with

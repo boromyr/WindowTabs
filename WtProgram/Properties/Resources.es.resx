@@ -1,0 +1,465 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <!-- 
+    Microsoft ResX Schema 
+    
+    Version 2.0
+    
+    The primary goals of this format is to allow a simple XML format 
+    that is mostly human readable. The generation and parsing of the 
+    various data types are done through the TypeConverter classes 
+    associated with the data types.
+    
+    Example:
+    
+    ... ado.net/XML headers & schema ...
+    <resheader name="resmimetype">text/microsoft-resx</resheader>
+    <resheader name="version">2.0</resheader>
+    <resheader name="reader">System.Resources.ResXResourceReader, System.Windows.Forms, ...</resheader>
+    <resheader name="writer">System.Resources.ResXResourceWriter, System.Windows.Forms, ...</resheader>
+    <data name="Name1"><value>this is my long string</value><comment>this is a comment</comment></data>
+    <data name="Color1" type="System.Drawing.Color, System.Drawing">Blue</data>
+    <data name="Bitmap1" mimetype="application/x-microsoft.net.object.binary.base64">
+        <value>[base64 mime encoded serialized .NET Framework object]</value>
+    </data>
+    <data name="Icon1" type="System.Drawing.Icon, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">
+        <value>[base64 mime encoded string representing a byte array form of the .NET Framework object]</value>
+        <comment>This is a comment</comment>
+    </data>
+                
+    There are any number of "resheader" rows that contain simple 
+    name/value pairs.
+    
+    Each data row contains a name, and value. The row also contains a 
+    type or mimetype. Type corresponds to a .NET class that support 
+    text/value conversion through the TypeConverter architecture. 
+    Classes that don't support this are serialized and stored with the 
+    mimetype set.
+    
+    The mimetype is used for serialized objects, and tells the 
+    ResXResourceReader how to depersist the object. This is currently not 
+    extensible. For a given mimetype the value must be set accordingly:
+    
+    Note - application/x-microsoft.net.object.binary.base64 is the format 
+    that the ResXResourceWriter will generate, however the reader can 
+    read any of the formats listed below.
+    
+    mimetype: application/x-microsoft.net.object.binary.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Binary.BinaryFormatter
+            : and then encoded with base64 encoding.
+    
+    mimetype: application/x-microsoft.net.object.soap.base64
+    value   : The object must be serialized with 
+            : System.Runtime.Serialization.Formatters.Soap.SoapFormatter
+            : and then encoded with base64 encoding.
+
+    mimetype: application/x-microsoft.net.object.bytearray.base64
+    value   : The object must be serialized into a byte array 
+            : using a System.ComponentModel.TypeConverter
+            : and then encoded with base64 encoding.
+    -->
+  <xsd:schema id="root" xmlns="" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:msdata="urn:schemas-microsoft-com:xml-msdata">
+    <xsd:import namespace="http://www.w3.org/XML/1998/namespace" />
+    <xsd:element name="root" msdata:IsDataSet="true">
+      <xsd:complexType>
+        <xsd:choice maxOccurs="unbounded">
+          <xsd:element name="metadata">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" />
+              </xsd:sequence>
+              <xsd:attribute name="name" use="required" type="xsd:string" />
+              <xsd:attribute name="type" type="xsd:string" />
+              <xsd:attribute name="mimetype" type="xsd:string" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="assembly">
+            <xsd:complexType>
+              <xsd:attribute name="alias" type="xsd:string" />
+              <xsd:attribute name="name" type="xsd:string" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="data">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+                <xsd:element name="comment" type="xsd:string" minOccurs="0" msdata:Ordinal="2" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" msdata:Ordinal="1" />
+              <xsd:attribute name="type" type="xsd:string" msdata:Ordinal="3" />
+              <xsd:attribute name="mimetype" type="xsd:string" msdata:Ordinal="4" />
+              <xsd:attribute ref="xml:space" />
+            </xsd:complexType>
+          </xsd:element>
+          <xsd:element name="resheader">
+            <xsd:complexType>
+              <xsd:sequence>
+                <xsd:element name="value" type="xsd:string" minOccurs="0" msdata:Ordinal="1" />
+              </xsd:sequence>
+              <xsd:attribute name="name" type="xsd:string" use="required" />
+            </xsd:complexType>
+          </xsd:element>
+        </xsd:choice>
+      </xsd:complexType>
+    </xsd:element>
+  </xsd:schema>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </resheader>
+  <data name="Appearance" xml:space="preserve">
+    <value>Apariencia</value>
+  </data>
+  <data name="Background Active" xml:space="preserve">
+    <value>Fondo activo</value>
+  </data>
+  <data name="Background Flash" xml:space="preserve">
+    <value>Fondo parpadeo</value>
+  </data>
+  <data name="Background Highlight" xml:space="preserve">
+    <value>Fondo resaltado</value>
+  </data>
+  <data name="Background Normal" xml:space="preserve">
+    <value>Fondo normal</value>
+  </data>
+  <data name="Behavior" xml:space="preserve">
+    <value>Comportamiento</value>
+  </data>
+  <data name="Border" xml:space="preserve">
+    <value>Borde</value>
+  </data>
+  <data name="CloseWindowTabs" xml:space="preserve">
+    <value>Cerrar WindowTabs</value>
+  </data>
+  <data name="combineIconsInTaskbar" xml:space="preserve">
+    <value>Combinar iconos en la barra de tareas de forma predeterminada</value>
+  </data>
+  <data name="Diagnostics" xml:space="preserve">
+    <value>Diagnóstico</value>
+  </data>
+  <data name="Edit" xml:space="preserve">
+    <value>Editar</value>
+  </data>
+  <data name="enableAutoGrouping" xml:space="preserve">
+    <value>Agrupación automática</value>
+  </data>
+  <data name="rememberTabOrder" xml:space="preserve">
+    <value>Recordar el orden de las pestañas</value>
+  </data>
+  <data name="enableTabs" xml:space="preserve">
+    <value>Pestañas</value>
+  </data>
+  <data name="groupWindowsInSwitcher" xml:space="preserve">
+    <value>Agrupar ventanas en el selector de tareas de WindowTabs</value>
+  </data>
+  <data name="enableCtrlNumberHotKey" xml:space="preserve">
+    <value>Activar Ctrl+1, ...Ctrl+9 para activar una pestaña</value>
+  </data>
+  <data name="enableHoverActivate" xml:space="preserve">
+    <value>Activar pestaña al pasar el ratón</value>
+  </data>
+  <data name="tabsInTitleBar" xml:space="preserve">
+    <value>Mostrar las pestañas en la barra de título de la ventana</value>
+  </data>
+  <data name="showNewTabButton" xml:space="preserve">
+    <value>Mostrar el botón de nueva pestaña (+)</value>
+  </data>
+  <data name="enableShiftScroll" xml:space="preserve">
+    <value>Activar Mayús+Rueda para cambiar de pestaña</value>
+  </data>
+  <data name="autoHide" xml:space="preserve">
+    <value>Ocultar pestañas automáticamente al maximizar</value>
+  </data>
+  <data name="alignment" xml:space="preserve">
+    <value>Alinear pestañas</value>
+  </data>
+  <data name="Height" xml:space="preserve">
+    <value>Altura</value>
+  </data>
+  <data name="hideInactiveTabs" xml:space="preserve">
+    <value>Atenuar pestañas en ventanas inactivas</value>
+  </data>
+  <data name="Indent Flipped" xml:space="preserve">
+    <value>Sangría invertida</value>
+  </data>
+  <data name="Indent Normal" xml:space="preserve">
+    <value>Sangría normal</value>
+  </data>
+  <data name="isTabbingEnabledForAllProcessesByDefault" xml:space="preserve">
+    <value>Activar pestañas para todos los programas de forma predeterminada</value>
+  </data>
+  <data name="MatchType" xml:space="preserve">
+    <value>Tipo de coincidencia</value>
+  </data>
+  <data name="Max Width" xml:space="preserve">
+    <value>Ancho máximo</value>
+  </data>
+  <data name="Text Color" xml:space="preserve">
+    <value>Color</value>
+  </data>
+  <data name="Name" xml:space="preserve">
+    <value>Nombre</value>
+  </data>
+  <data name="New" xml:space="preserve">
+    <value>Nuevo</value>
+  </data>
+  <data name="nextTab" xml:space="preserve">
+    <value>Pestaña siguiente</value>
+  </data>
+  <data name="Overlap" xml:space="preserve">
+    <value>Superposición</value>
+  </data>
+  <data name="prevTab" xml:space="preserve">
+    <value>Pestaña anterior</value>
+  </data>
+  <data name="Programs" xml:space="preserve">
+    <value>Programas</value>
+  </data>
+  <data name="Refresh" xml:space="preserve">
+    <value>Actualizar</value>
+  </data>
+  <data name="Remove" xml:space="preserve">
+    <value>Quitar</value>
+  </data>
+  <data name="replaceAltTab" xml:space="preserve">
+    <value>Reemplazar ALT+TAB por el selector de tareas de WindowTabs</value>
+  </data>
+  <data name="Reset" xml:space="preserve">
+    <value>Restablecer</value>
+  </data>
+  <data name="DarkMode" xml:space="preserve">
+    <value>Modo oscuro</value>
+  </data>
+  <data name="DarkModeBlue" xml:space="preserve">
+    <value>Modo oscuro (azul)</value>
+  </data>
+  <data name="Restore" xml:space="preserve">
+    <value>Restaurar</value>
+  </data>
+  <data name="runAtStartup" xml:space="preserve">
+    <value>Ejecutar WindowTabs al iniciar Windows</value>
+  </data>
+  <data name="Settings" xml:space="preserve">
+    <value>Configuración...</value>
+  </data>
+  <data name="Title" xml:space="preserve">
+    <value>Título</value>
+  </data>
+  <data name="Workspace" xml:space="preserve">
+    <value>Espacio de trabajo</value>
+  </data>
+  <data name="Font" xml:space="preserve">
+    <value>Segoe UI</value>
+  </data>
+  <data name="SettingsTitle" xml:space="preserve">
+    <value>Configuración de WindowTabs</value>
+  </data>
+  <data name="SectionSize" xml:space="preserve">
+    <value>Tamaño</value>
+  </data>
+  <data name="SectionColors" xml:space="preserve">
+    <value>Colores</value>
+  </data>
+  <data name="SectionPresets" xml:space="preserve">
+    <value>Ajustes predefinidos</value>
+  </data>
+  <data name="ApplyColorScheme" xml:space="preserve">
+    <value>Aplicar un esquema de colores</value>
+  </data>
+  <data name="SectionBasics" xml:space="preserve">
+    <value>Básico</value>
+  </data>
+  <data name="SectionTasks" xml:space="preserve">
+    <value>Barra de tareas y selector de tareas</value>
+  </data>
+  <data name="SectionSwitchTabs" xml:space="preserve">
+    <value>Cambiar de pestaña</value>
+  </data>
+  <data name="AlignLeft" xml:space="preserve">
+    <value>Izquierda</value>
+  </data>
+  <data name="AlignCenter" xml:space="preserve">
+    <value>Centro</value>
+  </data>
+  <data name="AlignRight" xml:space="preserve">
+    <value>Derecha</value>
+  </data>
+  <data name="On" xml:space="preserve">
+    <value>Activado</value>
+  </data>
+  <data name="Off" xml:space="preserve">
+    <value>Desactivado</value>
+  </data>
+  <data name="HotKeyNone" xml:space="preserve">
+    <value>Ninguna</value>
+  </data>
+  <data name="Cancel" xml:space="preserve">
+    <value>Cancelar</value>
+  </data>
+  <data name="InvalidColor" xml:space="preserve">
+    <value>Valor de color no válido; debe ser un número hexadecimal de seis dígitos.</value>
+  </data>
+  <data name="Ready" xml:space="preserve">
+    <value>Listo</value>
+  </data>
+  <data name="Scanning" xml:space="preserve">
+    <value>Buscando ventanas...</value>
+  </data>
+  <data name="OneWindow" xml:space="preserve">
+    <value>1 ventana</value>
+  </data>
+  <data name="WindowCount" xml:space="preserve">
+    <value>{0} ventanas</value>
+  </data>
+  <data name="Scan" xml:space="preserve">
+    <value>Buscar</value>
+  </data>
+  <data name="CopyToClipboard" xml:space="preserve">
+    <value>Copiar al portapapeles</value>
+  </data>
+  <data name="CopySettingsFile" xml:space="preserve">
+    <value>Copiar el archivo de configuración junto a WindowTabs.exe</value>
+  </data>
+  <data name="CopiedToClipboard" xml:space="preserve">
+    <value>Copiado al portapapeles</value>
+  </data>
+  <data name="CopiedToClipboardMessage" xml:space="preserve">
+    <value>Péguelo (CTRL + V) en una incidencia en github.com/boromyr/WindowTabs</value>
+  </data>
+  <data name="Copied" xml:space="preserve">
+    <value>Copiado</value>
+  </data>
+  <data name="SettingsFileCopiedMessage" xml:space="preserve">
+    <value>Reinicie WindowTabs.exe para usar el archivo de configuración de la misma carpeta</value>
+  </data>
+  <data name="CopyFailed" xml:space="preserve">
+    <value>Error al copiar</value>
+  </data>
+  <data name="CopyFailedMessage" xml:space="preserve">
+    <value>Error: no se pudo copiar. Detalles:</value>
+  </data>
+  <data name="MenuNewWindow" xml:space="preserve">
+    <value>Nueva ventana</value>
+  </data>
+  <data name="MenuShrinkTabs" xml:space="preserve">
+    <value>Reducir pestañas</value>
+  </data>
+  <data name="MenuExpandTabs" xml:space="preserve">
+    <value>Expandir pestañas</value>
+  </data>
+  <data name="MenuAutoHide" xml:space="preserve">
+    <value>Ocultar automáticamente al maximizar</value>
+  </data>
+  <data name="MenuCombineIcons" xml:space="preserve">
+    <value>Combinar iconos en la barra de tareas</value>
+  </data>
+  <data name="MenuRenameTab" xml:space="preserve">
+    <value>Cambiar nombre de la pestaña</value>
+  </data>
+  <data name="MenuRestoreTabName" xml:space="preserve">
+    <value>Restaurar nombre de la pestaña</value>
+  </data>
+  <data name="MenuRemoveTabs" xml:space="preserve">
+    <value>Quitar pestañas de las ventanas de '{0}'</value>
+  </data>
+  <data name="MenuGroupTabs" xml:space="preserve">
+    <value>Agrupar pestañas de las ventanas de '{0}'</value>
+  </data>
+  <data name="MenuClose" xml:space="preserve">
+    <value>Cerrar</value>
+  </data>
+  <data name="MenuCloseOthers" xml:space="preserve">
+    <value>Cerrar las demás</value>
+  </data>
+  <data name="MenuCloseAllExe" xml:space="preserve">
+    <value>Cerrar todas las ventanas de '{0}'</value>
+  </data>
+  <data name="MenuCloseAll" xml:space="preserve">
+    <value>Cerrar todas</value>
+  </data>
+  <data name="dragToGroupKey" xml:space="preserve">
+    <value>Agrupar ventanas arrastrando con</value>
+  </data>
+  <data name="dragToGroupKeyDescription" xml:space="preserve">
+    <value>Mantenga pulsada la tecla mientras arrastra una ventana por su barra de título y suéltela sobre otra ventana</value>
+  </data>
+  <data name="KeyCtrl" xml:space="preserve">
+    <value>Ctrl</value>
+  </data>
+  <data name="KeyShift" xml:space="preserve">
+    <value>Mayús</value>
+  </data>
+  <data name="KeyAlt" xml:space="preserve">
+    <value>Alt</value>
+  </data>
+  <data name="About" xml:space="preserve">
+    <value>Acerca de</value>
+  </data>
+  <data name="Open" xml:space="preserve">
+    <value>Abrir</value>
+  </data>
+  <data name="AboutLinks" xml:space="preserve">
+    <value>Enlaces y créditos</value>
+  </data>
+  <data name="AboutDescription" xml:space="preserve">
+    <value>Gestión de ventanas con pestañas, al estilo de un navegador, para el escritorio.</value>
+  </data>
+  <data name="AboutOriginal" xml:space="preserve">
+    <value>Autor original</value>
+  </data>
+  <data name="AboutFork" xml:space="preserve">
+    <value>Bifurcación anterior</value>
+  </data>
+  <data name="MenuExcludeTitle" xml:space="preserve">
+    <value>Excluir de la agrupación las ventanas con este título</value>
+  </data>
+  <data name="MenuExcludeClass" xml:space="preserve">
+    <value>Excluir de la agrupación las ventanas de la clase '{0}'</value>
+  </data>
+  <data name="Exclusions" xml:space="preserve">
+    <value>Exclusiones</value>
+  </data>
+  <data name="ExclusionsDescription" xml:space="preserve">
+    <value>Las ventanas que coinciden con una regla nunca se agrupan. Los títulos son expresiones regulares sin distinción de mayúsculas.</value>
+  </data>
+  <data name="ExclusionByTitle" xml:space="preserve">
+    <value>Título (regex)</value>
+  </data>
+  <data name="ExclusionByClass" xml:space="preserve">
+    <value>Clase de ventana</value>
+  </data>
+  <data name="ExclusionInvalidRegex" xml:space="preserve">
+    <value>Expresión regular no válida:</value>
+  </data>
+  <data name="Add" xml:space="preserve">
+    <value>Añadir</value>
+  </data>
+  <data name="ExclusionUpdate" xml:space="preserve">
+    <value>Actualizar</value>
+  </data>
+  <data name="Language" xml:space="preserve">
+    <value>Idioma</value>
+  </data>
+  <data name="LanguageHint" xml:space="preserve">
+    <value>Se aplica al reiniciar WindowTabs.</value>
+  </data>
+  <data name="LanguageAuto" xml:space="preserve">
+    <value>Predeterminado del sistema</value>
+  </data>
+  <data name="AboutEarlier" xml:space="preserve">
+    <value>Bifurcaciones anteriores</value>
+  </data>
+  <data name="AboutNotices" xml:space="preserve">
+    <value>Avisos de terceros</value>
+  </data>
+</root>

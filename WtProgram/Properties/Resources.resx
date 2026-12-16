@@ -159,9 +159,6 @@
   <data name="enableTabs" xml:space="preserve">
     <value>Tabs</value>
   </data>
-  <data name="Feedback" xml:space="preserve">
-    <value>Feedback...</value>
-  </data>
   <data name="groupWindowsInSwitcher" xml:space="preserve">
     <value>Group windows in WindowTabs task switcher</value>
   </data>
@@ -337,7 +334,7 @@
     <value>Copied to clipboard</value>
   </data>
   <data name="CopiedToClipboardMessage" xml:space="preserve">
-    <value>Please paste (CTRL + V) into an email and send to 'support@windowtabs.com'</value>
+    <value>Please paste (CTRL + V) into an issue at github.com/boromyr/WindowTabs</value>
   </data>
   <data name="Copied" xml:space="preserve">
     <value>Copied</value>
@@ -449,5 +446,20 @@
   </data>
   <data name="ExclusionUpdate" xml:space="preserve">
     <value>Update</value>
+  </data>
+  <data name="Language" xml:space="preserve">
+    <value>Language</value>
+  </data>
+  <data name="LanguageHint" xml:space="preserve">
+    <value>Takes effect after restarting WindowTabs.</value>
+  </data>
+  <data name="LanguageAuto" xml:space="preserve">
+    <value>System default</value>
+  </data>
+  <data name="AboutEarlier" xml:space="preserve">
+    <value>Earlier forks</value>
+  </data>
+  <data name="AboutNotices" xml:space="preserve">
+    <value>Third-party notices</value>
   </data>
 </root>

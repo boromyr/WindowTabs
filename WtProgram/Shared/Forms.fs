@@ -19,9 +19,3 @@ module Forms =
         }
         form.ShowDialog(owner).ignore
 
-    let showRegister hwnd =
-        Services.managerView.show(SettingsViewType.LicenseSettings)
-         
-    let openFeedback() =
-        let sInfo = new ProcessStartInfo("https://windowtabs.uservoice.com/", UseShellExecute = true)
-        Process.Start(sInfo).ignore

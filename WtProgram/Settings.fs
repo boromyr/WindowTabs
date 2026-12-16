@@ -26,12 +26,15 @@ type Settings(isStandAlone) as this =
         cachedSettingsRec <- None
         valueCache.Clear()
 
+    // Portable mode: a portable.txt (or an existing settings file) next to the exe keeps settings there.
     member this.useRelativePath =
-        isStandAlone || File.Exists(Path.Combine(".", fileName))
+        isStandAlone
+        || File.Exists(Path.Combine(AppContext.BaseDirectory, "portable.txt"))
+        || File.Exists(Path.Combine(AppContext.BaseDirectory, fileName))
 
     member this.path =
         let path = 
-            if this.useRelativePath then "."
+            if this.useRelativePath then AppContext.BaseDirectory
             else Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "WindowTabs")
         Path.Combine(path, fileName)
 
@@ -130,8 +133,6 @@ type Settings(isStandAlone) as this =
                         tabOrder = settingsJson.getStringArray("tabOrder").def(List2())
                         excludedTitlePatterns = Set2(settingsJson.getStringArray("excludedTitlePatterns").def(List2()))
                         excludedClasses = Set2(settingsJson.getStringArray("excludedClasses").def(List2()))
-                        licenseKey = settingsJson.getString("licenseKey").def("")
-                        ticket = settingsJson.getString("ticket")
                         runAtStartup = settingsJson.getBool("runAtStartup").def(hasExistingSettings.not)
                         hideInactiveTabs = settingsJson.getBool("hideInactiveTabs").def(hasExistingSettings.not)
                         enableTabbingByDefault = settingsJson.getBool("enableTabbingByDefault").def(false)
@@ -146,6 +147,7 @@ type Settings(isStandAlone) as this =
                         showNewTabButton = settingsJson.getBool("showNewTabButton").def(true)
                         version = settingsJson.getString("version").def(String.Empty)
                         alignment = settingsJson.getString("alignment").def("Center")
+                        language = settingsJson.getString("language").def("auto")
                         dragToGroupKey = settingsJson.getString("dragToGroupKey").def("Ctrl")
                         tabAppearance =
                             let appearanceObject = settingsJson.getObject("tabAppearance").def(JObject())
@@ -179,10 +181,9 @@ type Settings(isStandAlone) as this =
         and set(settings) =
             let settingsJson = this.settingsJson
             settingsJson.setString("version", settings.version)
-            settingsJson.setString("licenseKey", settings.licenseKey)
             settingsJson.setString("alignment", settings.alignment)
+            settingsJson.setString("language", settings.language)
             settingsJson.setString("dragToGroupKey", settings.dragToGroupKey)
-            settings.ticket.iter <| fun ticket -> settingsJson.setString("ticket", ticket)
             settingsJson.setBool("runAtStartup", settings.runAtStartup)
             settingsJson.setBool("hideInactiveTabs", settings.hideInactiveTabs)
             settingsJson.setBool("enableTabbingByDefault", settings.enableTabbingByDefault)

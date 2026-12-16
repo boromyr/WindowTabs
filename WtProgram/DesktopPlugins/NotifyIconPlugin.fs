@@ -36,13 +36,6 @@ type NotifyIconPlugin() as this =
     member this.addItem(text:string, handler) =
         menuItems.Add(CmiRegular({ text = text; image = None; flags = List2(); click = handler }))
 
-    member this.onNewVersion() =
-        this.icon.ShowBalloonTip(
-            1000,
-            "A new version is available.",
-            "Please visit windowtabs.com to download the latest version.",
-            ToolTipIcon.Info
-        )
 
 
     interface IPlugin with
@@ -50,10 +43,8 @@ type NotifyIconPlugin() as this =
             // the icon is created lazily: touch it so it shows up in the tray
             this.icon.ignore
             this.addItem(resources.GetString("Settings"), fun() -> Services.managerView.show())
-            //this.addItem(resources.GetString("Feedback"), Forms.openFeedback) // 404 Not Found.
             menuItems.Add(CmiSeparator)
             this.addItem(resources.GetString("CloseWindowTabs"), fun() -> Services.program.shutdown())
-            Services.program.newVersion.Add this.onNewVersion
 
     interface IDisposable with
         member this.Dispose() = this.icon.Dispose()

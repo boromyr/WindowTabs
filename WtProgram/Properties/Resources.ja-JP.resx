@@ -159,9 +159,6 @@
   <data name="enableTabs" xml:space="preserve">
     <value>タブ</value>
   </data>
-  <data name="Feedback" xml:space="preserve">
-    <value>フィードバック</value>
-  </data>
   <data name="groupWindowsInSwitcher" xml:space="preserve">
     <value>タスク切替でウィンドウをグループ化する</value>
   </data>
@@ -331,7 +328,7 @@
     <value>クリップボードにコピーしました</value>
   </data>
   <data name="CopiedToClipboardMessage" xml:space="preserve">
-    <value>メールに貼り付けて (CTRL + V) 'support@windowtabs.com' に送信してください</value>
+    <value>github.com/boromyr/WindowTabs の Issue に貼り付けてください (CTRL + V)</value>
   </data>
   <data name="Copied" xml:space="preserve">
     <value>コピーしました</value>
@@ -443,5 +440,26 @@
   </data>
   <data name="ExclusionUpdate" xml:space="preserve">
     <value>Update</value>
+  </data>
+  <data name="DarkMode" xml:space="preserve">
+    <value>ダークモード</value>
+  </data>
+  <data name="DarkModeBlue" xml:space="preserve">
+    <value>ダークモード (ブルー)</value>
+  </data>
+  <data name="Language" xml:space="preserve">
+    <value>言語</value>
+  </data>
+  <data name="LanguageHint" xml:space="preserve">
+    <value>WindowTabs を再起動すると反映されます。</value>
+  </data>
+  <data name="LanguageAuto" xml:space="preserve">
+    <value>システムの既定</value>
+  </data>
+  <data name="AboutEarlier" xml:space="preserve">
+    <value>以前のフォーク</value>
+  </data>
+  <data name="AboutNotices" xml:space="preserve">
+    <value>サードパーティの通知</value>
   </data>
 </root>
