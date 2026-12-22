@@ -26,6 +26,7 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
     let topMovingEvent = Event<unit>()
     // the top window's position last handled on a location change
     let mutable lastTopLocation = None
+    let settingListeners = System.Collections.Generic.List<IDisposable>()
     let iconRetries = System.Collections.Generic.Dictionary<IntPtr, int>()
 
     let isDestroyed = Cell.create(false)
@@ -58,6 +59,9 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
 
     member this.isSuperBarEnabled = enableSuperBar
 
+    /// Listens to a setting for as long as the group exists: the settings outlive it, and would keep it in memory.
+    member this.onSettingChanged key f = settingListeners.Add(Services.settings.notifyValue key f)
+
     member this.init(ts:TabStrip) =
         _ts := Some(ts)
 
@@ -75,7 +79,7 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
         isForegroundExport.init()
 
         this.ts.setTabAppearance(this.tabAppearance)
-        Services.settings.notifyValue "tabAppearance" <| fun(_) ->
+        this.onSettingChanged "tabAppearance" <| fun(_) ->
             this.invokeAsync <| fun() ->
                 this.ts.setTabAppearance(this.tabAppearance)
 
@@ -137,14 +141,8 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
 
     member private this.withUpdate f =
         Cell.beginUpdate()
-        let t0 = System.DateTime.Now
         // an exception in f must not leave the update open: the cells would never notify again
-        let mutable t1 = t0
-        let result = try f() finally (t1 <- System.DateTime.Now; Cell.endUpdate())
-        let t2 = System.DateTime.Now
-        if (t2 - t0).TotalMilliseconds > 30.0 then
-            DbgLog.write(t2.ToString("HH:mm:ss.fff") + " withUpdate f=" + string (t1 - t0).TotalMilliseconds + " endUpdate=" + string (t2 - t1).TotalMilliseconds + "\n")
-        result
+        try f() finally Cell.endUpdate()
 
     member this.invokeSync f =
         invoker.invoke (fun() -> this.withUpdate f)
@@ -208,14 +206,10 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
 
     member private this.getTabInfo(hwnd) =
         let window = this.os.windowFromHwnd(hwnd)
-        let sw = System.Diagnostics.Stopwatch.StartNew()
         let text = this.hwndText hwnd
-        let t1 = sw.ElapsedMilliseconds
         let isRenamed = this.isRenamed hwnd
-        let t2 = sw.ElapsedMilliseconds
         let iconSmall = window.iconSmall
         let iconBig = window.iconBig
-        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + sprintf " gti parts text=%d renamed=%d icons=%d\n" t1 (t2 - t1) (sw.ElapsedMilliseconds - t2))
         {
             text = text
             isRenamed = isRenamed
@@ -238,9 +232,7 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
         }
     
     member private this.setTabInfo(hwnd) =
-        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " gti begin\n")
         let ti = this.getTabInfo(hwnd)
-        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " gti end\n")
         this.ts.setTabInfo(Tab(hwnd), ti)
         this.retryIconLater(hwnd, ti)
 
@@ -302,7 +294,6 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
         let window = this.os.windowFromHwnd(hwnd)
         if placement.value.IsSome then
             let bounds,wp = placement.value.Value
-            DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " adjust child=" + string hwnd + " cmd=" + string window.placement.showCmd + " wp=" + string wp.showCmd + " b=" + string bounds + "\n")
             //if you remove this check, then when you drag a window into an Aero Snapp'ed window
             //the dragged in window will be placed at the restore location for the target, instead of
             //at its snapped location - this is because GetWindowPlacement rcNormal is the restore
@@ -383,12 +374,7 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
         this.makeTopWindowForeground()
         this.updateIsVisible()
 
-    member this.main(hwnd, evt) = this.invokeAsync <| fun() ->
-      let t0 = System.DateTime.Now
-      this.withUpdate <| fun() ->
-        this.mainBody(hwnd, evt)
-      if (System.DateTime.Now - t0).TotalMilliseconds > 30.0 then
-          DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " main " + string evt + " " + string (System.DateTime.Now - t0).TotalMilliseconds + "\n")
+    member this.main(hwnd, evt) = this.invokeAsync <| fun() -> this.mainBody(hwnd, evt)
 
     member private this.mainBody(hwnd, evt) =
         match evt with
@@ -450,29 +436,23 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
                 // redraws the window: read then, the window looks restored and the other windows would be
                 // restored to match; the mod reports a location change again once the state is back
                 elif WinUserApi.GetProp(hwnd, "MaximizedFullTitleBar_Changing") <> IntPtr.Zero then
-                    DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " locchg changing top=" + string hwnd + "\n")
+                    ()
                 elif location = lastTopLocation then
-                    DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " locchg same top=" + string hwnd + "\n")
+                    ()
                 else
                     lastTopLocation <- location
                     // before the slower work below, so a title bar put back by Windows is fixed quickly
-                    DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " locchg top=" + string hwnd + " fg=" + string this.os.foreground.hwnd + " max=" + string window.isMaximized + " r=" + string window.bounds + "\n")
                     topMovingEvent.Trigger()
                     let isForeground = this.os.foreground.hwnd = hwnd
                     if this.saveTopWindowPlacement() then
                         this.adjustChildWindows()
-                        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " locchg adjusted\n")
                         if isForeground then
                             this.makeTopWindowForeground()
                         this.foreground <- this.os.foreground.hwnd
-                        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " locchg foreground\n")
                         isMaximizedExport.update()
-                        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " locchg export\n")
                         topMovedEvent.Trigger()
-                        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " locchg topMoved\n")
                     else
                         lastTopLocation <- None
-                        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " locchg torn top=" + string hwnd + "\n")
         | WinEvent.EVENT_SYSTEM_FOREGROUND ->
             this.foreground <- hwnd
             this.saveZorder()
@@ -513,7 +493,6 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
                         member this.Dispose() = hooks.iter(fun h -> h.Dispose())
                 }
             hookCleanup.map(fun hooks -> hooks.add hwnd dispose)
-            DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " hooks done\n")
             // A window that is still starting up can take ~1s to answer for its icon. Show the tab at
             // once with its title and its class icon (both read without asking the app, so they never
             // wait), and fill in its own icon right after: the tab is never drawn empty first.
@@ -522,27 +501,20 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
                                             iconSmall = window.classIcon IconTypeCodes.ICON_SMALL
                                             iconBig = window.classIcon IconTypeCodes.ICON_BIG
                                             preview = fun() -> Img(Sz(1, 1)) })
-            DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " setTabInfo done\n")
             for delay in [1; 1000] do
                 ThreadHelper.cancelablePostBack delay (fun() ->
                     if this.windows.contains(hwnd) then this.setTabInfo hwnd) |> ignore
 
             // move the window into place before the tab strip shows, so it is resized only once
             this.adjustWindowPlacement(hwnd)
-            (DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " " + "addTab begin" + "\n"))
             this.ts.addTab(Tab(hwnd))
-            (DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " " + "addTab end" + "\n"))
             this.restoreTabOrderWhenTitled(hwnd, 0)
-            (DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " " + "restore end" + "\n"))
             addedEvent.Trigger(hwnd)
             // A newly opened window is usually already in the foreground; give it the tab strip
             // now instead of waiting for the next z-order event, so it isn't seen without tabs.
             if this.os.foreground.hwnd = hwnd then
-                DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " zorder begin\n")
                 this.saveZorder()
-                DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " setTsParent begin\n")
                 this.setTsParent(hwnd)
-                DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " setTsParent end\n")
 
     member this.removeWindow(hwnd) = this.withUpdate <| fun() ->
         if this.windows.contains(hwnd) then    
@@ -551,16 +523,14 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
             if inMoveSize.value then
                 this.onExitMoveSize()
             let window = this.os.windowFromHwnd(hwnd)
-            DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " removeWindow begin\n")
             this.ts.removeTab(Tab(hwnd))
             this.setWindows(this.windows.remove hwnd)
             lastTopLocation <- None
-            DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " removeWindow setWindows done\n")
             hookCleanup.value.find(hwnd).Dispose()
             hookCleanup.map(fun hooks -> hooks.remove(hwnd))
-            DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " removeWindow hooks disposed\n")
+            iconRetries.Remove(hwnd) |> ignore
             removedEvent.Trigger(hwnd)
-            DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " removeWindow end\n")    
+
     member this.activateIndex(index, force) =
         let nextTab = this.ts.lorder.tryAt(index)
         nextTab.iter <| fun(nextTab) ->
@@ -586,6 +556,7 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
             this.ts.destroy()
             shellHookWindow.value.iter <| fun d -> d.Dispose()
             winEventHandler.value.iter <| fun d -> d.Dispose()
+            settingListeners.ForEach(fun d -> d.Dispose())
             exitedEvent.Trigger()
             (invoker :> IDisposable).Dispose()
 
@@ -595,9 +566,10 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
         let hasAnimation = Win32Helper.GetMinMaxAnimation()
         if hasAnimation then
             Win32Helper.SetMinMaxAnimation(false)
-        f()
-        if hasAnimation then
-            Win32Helper.SetMinMaxAnimation(true)
+        try f()
+        finally
+            if hasAnimation then
+                Win32Helper.SetMinMaxAnimation(true)
 
     member this.minimizeAll = this.suppressAnimation <| fun() ->
         zorderCell.value.reverse.iter <| fun hwnd ->

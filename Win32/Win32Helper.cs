@@ -13,31 +13,19 @@ namespace Bemo
 {
     public class Win32Helper
     {
-        public static int GetCurrentVersion()
-        {
-            // Read from the attribute: Assembly.Location is empty in a single-file publish
-            return Version.Parse(typeof(Win32Helper).Assembly.GetCustomAttribute<AssemblyFileVersionAttribute>().Version).Build;
-        }
-        public static String FormatTitle(String title)
-        {
-            return String.Format("WindowTabs v{0} | {1}", GetCurrentVersion(), title);
-        }
-        public static void DisableVisualStyles(IntPtr handle)
-        {
-            UxThemeApi.SetWindowTheme(handle, " ", " ");
-        }
         public static bool GetMinMaxAnimation()
         {   ANIMATIONINFO info = new ANIMATIONINFO();
             info.cbSize = (uint) Marshal.SizeOf(typeof(ANIMATIONINFO));
             WinUserApi.SystemParametersInfo(SystemParametersInfoParameters.SPI_GETANIMATION, 0, ref info, 0);
             return info.iMinAnimate != 0;
         }
+        // Not saved to the user profile: it is off only for a moment, and must not stay off if the program ends then
         public static void SetMinMaxAnimation(bool enabled)
         {
             ANIMATIONINFO info = new ANIMATIONINFO();
             info.cbSize = (uint)Marshal.SizeOf(typeof(ANIMATIONINFO));
             info.iMinAnimate = enabled ? 1 : 0;
-            WinUserApi.SystemParametersInfo(SystemParametersInfoParameters.SPI_SETANIMATION, 0, ref info, SPIF.SPIF_UPDATEINIFILE);
+            WinUserApi.SystemParametersInfo(SystemParametersInfoParameters.SPI_SETANIMATION, 0, ref info, 0);
         }
         public static IntPtr IntPtrAnd(IntPtr i1, IntPtr i2)
         {
@@ -51,40 +39,6 @@ namespace Bemo
                 result = new IntPtr(i1.ToInt64() & i2.ToInt64());
             }
             return result;
-        }
-        public static IntPtr IntPtrOr(IntPtr i1, IntPtr i2)
-        {
-            IntPtr result = new IntPtr();
-            if (IntPtr.Size == 4)
-            {
-                result = new IntPtr(i1.ToInt32() | i2.ToInt32());
-            }
-            else
-            {
-                result = new IntPtr(i1.ToInt64() | i2.ToInt64());
-            }
-            return result;
-        }
-        public static IntPtr IntPtrNot(IntPtr i)
-        {
-            IntPtr result = new IntPtr();
-            if (IntPtr.Size == 4)
-            {
-                result = new IntPtr(~i.ToInt32());
-            }
-            else
-            {
-                result = new IntPtr(~i.ToInt64());
-            }
-            return result;
-        }
-        public static IntPtr IntPtrFromBool(bool b)
-        {
-            return b ? new IntPtr(1) : IntPtr.Zero;
-        }
-        public static bool IntPtrToBool(IntPtr p)
-        {
-            return p == IntPtr.Zero ? false : true;
         }
         public static Bitmap PrintWindow(IntPtr hwnd)
         {
@@ -188,10 +142,6 @@ namespace Bemo
             StringBuilder className = new StringBuilder(256);
             WinUserApi.GetClassName(handle, className, className.Capacity);
             return className.ToString();
-        }
-        public static bool IsUiThread(IntPtr handle)
-        {
-            return WinBaseApi.GetCurrentThreadId() == GetWindowThreadId(handle);
         }
         public static IntPtr GetTopLevelWindowFromPoint(Point pt)
         {
@@ -494,14 +444,6 @@ namespace Bemo
             // Return the rectangles
             return rects;
         }
-        public static void SetWindowRectangle(IntPtr hwnd, Rectangle rect)
-        {
-            WinUserApi.MoveWindow(hwnd, rect.X, rect.Y, rect.Width, rect.Height, true);
-        }
-        public static void SetOwner(IntPtr hwnd, IntPtr hwndOwner)
-        {
-            WinUserApi.SetWindowLong(hwnd, WindowLongFieldOffset.GWL_HWNDPARENT, hwndOwner);
-        }
         public static bool IsKeyPressed(int vkCode)
         {
             if (WinUserApi.GetSystemMetrics(SystemMetrics.SM_SWAPBUTTON) != 0)
@@ -527,32 +469,6 @@ namespace Bemo
             WinUserApi.ScreenToClient(hwnd, ref pt);
             return pt;
         }
-        public static Point WorkspaceToScreen(Point pt)
-        {
-            Screen screen = Screen.FromPoint(pt);
-            Point workspaceOffset = new Point();
-            workspaceOffset.X = screen.WorkingArea.X - screen.Bounds.X;
-            workspaceOffset.Y = screen.WorkingArea.Y - screen.Bounds.Y;
-            pt.X += workspaceOffset.X;
-            pt.Y += workspaceOffset.Y;
-            return pt;
-        }
-        public static Point ScreenToWorkspace(Point pt)
-        {
-            Screen screen = Screen.FromPoint(pt);
-            Point workspaceOffset = new Point();
-            workspaceOffset.X = screen.WorkingArea.X - screen.Bounds.X;
-            workspaceOffset.Y = screen.WorkingArea.Y - screen.Bounds.Y;
-            pt.X -= workspaceOffset.X;
-            pt.Y -= workspaceOffset.Y;
-            return pt;
-        }
-        public static bool IsClass(IntPtr hwnd, String className)
-        {
-            StringBuilder sb = new StringBuilder(256);
-            WinUserApi.GetClassName(hwnd, sb, sb.Capacity);
-            return sb.ToString() == className;
-        }
         public static Bitmap ScaleImage(Bitmap bmp, double xScale, double yScale)
         {
             Bitmap bmpScaled = new Bitmap((int)((double)bmp.Width / xScale), (int)((double)bmp.Height / yScale), PixelFormat.Format32bppArgb);
@@ -564,31 +480,7 @@ namespace Bemo
             graphics.Dispose();
             return bmpScaled;
         }
-        public static POINT GetCursorLocation()
-        {
-            POINT pt;
-            WinUserApi.GetCursorPos(out pt);
-            return pt;
-        }
-        public static POINT GetCursorLocation2()
-        {
-            POINT pt;
-            WinUserApi.GetCursorPos(out pt);
-            return pt;
-        }
 
-        delegate bool IsWow64ProcessDelegate(IntPtr hProcess, out bool isWow64Process);
-        public static bool IsWow64()
-        {
-            bool isWow64 = false;
-            IntPtr functionPtr = WinBaseApi.GetProcAddress(WinBaseApi.GetModuleHandle("kernel32"), "IsWow64Process");
-            if (functionPtr != IntPtr.Zero)
-            {
-                IsWow64ProcessDelegate del = (IsWow64ProcessDelegate)Marshal.GetDelegateForFunctionPointer(functionPtr, typeof(IsWow64ProcessDelegate));
-                del(WinBaseApi.GetCurrentProcess(), out isWow64);
-            }
-            return isWow64;
-        }
         public static GUITHREADINFO GetGUIThreadInfo(int tid)
         {
             GUITHREADINFO info = new GUITHREADINFO();
@@ -641,35 +533,12 @@ namespace Bemo
             GetMonitorHandlesHelper cmd = new GetMonitorHandlesHelper();
             return cmd.Execute();
         }
-        public static string GetWindowAppId(IntPtr hwnd)
-        {
-            IPropertyStore propStore = InternalGetWindowPropertyStore(hwnd);
-
-            PropVariant pv;
-            propStore.GetValue(ref PropertyKey.PKEY_AppUserModel_ID, out pv);
-
-            var appId = pv.GetValue();
-            
-            Marshal.ReleaseComObject(propStore);
-
-            return appId;
-        }
         public static void SetWindowAppId(IntPtr hwnd, string appId)
         {
             IPropertyStore propStore = InternalGetWindowPropertyStore(hwnd);
 
             PropVariant pv = new PropVariant();
             pv.SetValue(appId);
-            propStore.SetValue(ref PropertyKey.PKEY_AppUserModel_ID, ref pv);
-
-            Marshal.ReleaseComObject(propStore);
-        }
-        public static void ClearWindowAppId(IntPtr hwnd)
-        {
-            IPropertyStore propStore = InternalGetWindowPropertyStore(hwnd);
-
-            PropVariant pv = new PropVariant();
-            pv.Clear();
             propStore.SetValue(ref PropertyKey.PKEY_AppUserModel_ID, ref pv);
 
             Marshal.ReleaseComObject(propStore);
@@ -705,67 +574,5 @@ namespace Bemo
             WinUserApi.FlashWindowEx(ref fInfo);
         }
     }
-    public static class ResourceExtractor
-    {
-        public static void ExtractResourceToFile(string resourceName, string filename)
-        {
-            if (!System.IO.File.Exists(filename))
-                using (System.IO.Stream s = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(resourceName))
-                using (System.IO.FileStream fs = new System.IO.FileStream(filename, System.IO.FileMode.Create))
-                    s.CopyTo(fs);
-        }
-    }
-    /// <summary>
-    /// This class adds on to the functionality provided in System.Windows.Forms.ToolStrip.
-    /// </summary>
-    public class ToolStripEx
-        : ToolStrip
-    {
-        private bool clickThrough = false;
 
-        /// <summary>
-        /// Gets or sets whether the ToolStripEx honors item clicks when its containing form does
-        /// not have input focus.
-        /// </summary>
-        /// <remarks>
-        /// Default value is false, which is the same behavior provided by the base ToolStrip class.
-        /// </remarks>
-        public bool ClickThrough
-        {
-            get
-            {
-                return this.clickThrough;
-            }
-
-            set
-            {
-                this.clickThrough = value;
-            }
-        }
-
-        protected override void WndProc(ref Message m)
-        {
-            base.WndProc(ref m);
-
-            if (this.clickThrough &&
-                m.Msg == NativeConstants.WM_MOUSEACTIVATE &&
-                m.Result == (IntPtr)NativeConstants.MA_ACTIVATEANDEAT)
-            {
-                m.Result = (IntPtr)NativeConstants.MA_ACTIVATE;
-            }
-        }
-    }
-
-    internal sealed class NativeConstants
-    {
-        private NativeConstants()
-        {
-        }
-
-        internal const uint WM_MOUSEACTIVATE = 0x21;
-        internal const uint MA_ACTIVATE = 1;
-        internal const uint MA_ACTIVATEANDEAT = 2;
-        internal const uint MA_NOACTIVATE = 3;
-        internal const uint MA_NOACTIVATEANDEAT = 4;
-    }
 }

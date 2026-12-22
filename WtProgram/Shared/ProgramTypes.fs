@@ -30,7 +30,6 @@ type SettingsRec = {
     excludedClasses: Set2<string>
     version: string
     tabAppearance: TabAppearanceInfo
-    runAtStartup: bool
     hideInactiveTabs: bool
     enableTabbingByDefault: bool
     replaceAltTab: bool
@@ -50,7 +49,8 @@ type SettingsRec = {
 type ISettings =
     abstract member setValue: (string * obj) -> unit
     abstract member getValue: string -> obj
-    abstract member notifyValue: string -> (obj -> unit) -> unit
+    /// Dispose the result to stop listening.
+    abstract member notifyValue: string -> (obj -> unit) -> IDisposable
     abstract member root : JObject with get,set
 
 type IFilterService =
@@ -92,13 +92,10 @@ type IManagerView =
 
 type IProgram =
     abstract member version : string
-    abstract member isUpgrade : bool
-    abstract member isFirstRun : bool
     [<ServiceMethod(async=true)>]
     abstract member refresh : unit -> unit
     [<ServiceMethod(async=true)>]
     abstract member shutdown : unit -> unit
-    abstract member tabLimit : int option
     abstract member setWindowNameOverride : (IntPtr * Option<string>) -> unit
     abstract member getWindowNameOverride : IntPtr -> Option<string>
     abstract member appWindows : List2<IntPtr>
@@ -110,14 +107,11 @@ type IProgram =
     abstract member defaultTabAppearanceInfo : TabAppearanceInfo
     abstract member darkModeTabAppearanceInfo : TabAppearanceInfo
     abstract member darkModeBlueTabAppearanceInfo : TabAppearanceInfo
-    [<ServiceMethod(async=true)>]
-    abstract member ping : unit -> unit
     abstract member setHotKey: string -> int -> unit
     abstract member getHotKey: string -> int
     [<ServiceMethod(async=true)>]
     abstract member suspendTabMonitoring : unit -> unit
     abstract member resumeTabMonitoring : unit -> unit
-    abstract member llMouse : IEvent<int32 * IntPtr>
 
 type IGroup =
     abstract member hwnd : IntPtr

@@ -54,8 +54,7 @@ type ProgramView() as this =
 
     do
         this.populateNodes()
-        Services.settings.notifyValue "enableTabbingByDefault" <| fun(_) ->
-            this.populateNodes()
+        (Services.settings.notifyValue "enableTabbingByDefault" <| fun(_) -> this.populateNodes()) |> ignore
 
     member this.refresh() = this.populateNodes()
 

@@ -13,9 +13,6 @@ type Invoker() as this =
 
     let lockDispose f = lock this <| fun() -> if form.IsDisposed.not then f()
 
-    do
-        printfn "Invoker for %d" (System.Threading.Thread.CurrentThread.ManagedThreadId)
-    
     member this.invokeRequired = form.InvokeRequired
 
     member this.invoke f= 
@@ -44,6 +41,19 @@ type InvokerService =
                 InvokerService._invoker <- Invoker()
             InvokerService._invoker
 
+/// The timers running on this thread. A running timer keeps itself, and all it refers to, in
+/// memory even after its thread has ended, so they are stopped when the thread ends.
+type private RunningTimers =
+    [<DefaultValue>]
+    [<ThreadStatic>]
+    static val mutable private _timers : System.Collections.Generic.HashSet<Timer>
+
+    static member timers
+        with get() =
+            if RunningTimers._timers = null then
+                RunningTimers._timers <- System.Collections.Generic.HashSet<Timer>()
+            RunningTimers._timers
+
 module ThreadHelper =
     let queueBackground f =
         System.Threading.ThreadPool.QueueUserWorkItem(Threading.WaitCallback(fun _ -> f())).ignore
@@ -56,17 +66,24 @@ module ThreadHelper =
             evt.Set().ignore
             Application.EnableVisualStyles()
             Application.Run()
+            RunningTimers.timers |> Seq.iter (fun timer -> timer.Dispose())
         let thread = Thread(ThreadStart(start))
         thread.SetApartmentState(ApartmentState.STA)
         thread.Start()
         evt.WaitOne().ignore
         results.Value.Value
 
+    /// Runs f on this thread after the interval (ms), unless disposed or the thread ends before.
     let cancelablePostBack interval f =
         let timer = new System.Windows.Forms.Timer()
+        let timers = RunningTimers.timers
+        let cancel() =
+            timer.Dispose()
+            timers.Remove(timer).ignore
+        timers.Add(timer).ignore
         timer.Interval <- interval
         timer.Tick.Add <| fun _ ->
+            cancel()
             f()
-            timer.Dispose()
         timer.Start()
-        timer :> IDisposable
+        { new IDisposable with member x.Dispose() = cancel() }

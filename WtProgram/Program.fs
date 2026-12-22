@@ -17,34 +17,9 @@ open Newtonsoft.Json
 open Newtonsoft.Json.Linq
 open Microsoft.Win32
 
-type ProgramInput =
-    | WinEvent of (IntPtr * WinEvent)
-    | ShellEvent of (IntPtr * ShellEvent)
-    | Timer
-
-type ProgramVersion(parts:List2<int>)=
-    new(versionString:string) =
-        ProgramVersion(List2(versionString.Split([|'.'|])).map(Int32.Parse))
-
-    member this.parts = parts
-
-    member this.compare(v2:ProgramVersion) =
-        let maxLen = max this.parts.length v2.parts.length
-        let zeroPad (parts:List2<_>) =
-            if parts.length < maxLen then parts.appendList(List2(Seq.init (maxLen - parts.length) (fun _ -> 0)))
-            else parts
-        let v1 = zeroPad this.parts
-        let v2 = zeroPad v2.parts
-        v1.zip(v2).tryPick(fun(v1,v2) -> 
-            if v1 > v2 then Some(1)
-            elif v2 > v1 then Some(-1)
-            else None).def(0)
-
-    member this.isNewerThan(v2:ProgramVersion) = 
-        this.compare(v2) > 0
-
 type Program() as this =
-    let version = "2025.06.30"
+    // set by installer\release.ps1 (Version in WtProgram.fsproj)
+    let version = Assembly.GetExecutingAssembly().GetName().Version.ToString(3)
     let isStandAlone = System.Diagnostics.Debugger.IsAttached 
 
     let Cell = CellScope()
@@ -52,7 +27,6 @@ type Program() as this =
     let invoker = InvokerService.invoker
     let taskSwitchCell = Cell.create(None)
     let isTabMonitoringSuspendedCell = Cell.create(false)
-    let llMouseEvent = Event<_>()
 
     // case 727 outlook calendar items appear behind outlook main window
     let delayTabExeNames = Set2(List2(["outlook.exe"]))
@@ -69,11 +43,6 @@ type Program() as this =
                 System.Threading.Thread.CurrentThread.CurrentUICulture <- culture
             with _ -> ()
 
-    let keepAliveCell = Cell.create(List2())
-    let keepAlive (obj:obj) =
-        keepAliveCell.map(fun l -> l.append(obj))
-    let lastPing = Cell.create(DateTime.MinValue)
-    let notifiedOfUpgrade = Cell.create(false)
     let inShutdown = Cell.create(false)
     let isSubscribed = Cell.create(Map2<IntPtr,IDisposable>())
     let isDroppedAndAwaitingGrouping = Cell.create(Set2())
@@ -83,18 +52,14 @@ type Program() as this =
     let windowNameOverride = Cell.create(Map2())
     let launcher = Launcher()
    
-    let isFirstRun = settingsManager.fileExists.not
-
-    let originalVersion = 
-        let original = settingsManager.settings.version
-        settingsManager.update <| fun s -> { s with version = version }
-        original 
+    // Also writes the settings file on the first run: some defaults differ once there is one.
+    do settingsManager.update <| fun s -> { s with version = version }
 
     let registerShellHooks =
-        os.registerShellHooks <| fun (hwnd, shellEvent) ->
+        os.registerShellHooks <| fun (_, shellEvent) ->
             match shellEvent with
-            | ShellEvent.HSHELL_WINDOWCREATED -> this.receive(ShellEvent(hwnd, shellEvent))
-            | ShellEvent.HSHELL_WINDOWDESTROYED -> this.receive(ShellEvent(hwnd, shellEvent))
+            | ShellEvent.HSHELL_WINDOWCREATED
+            | ShellEvent.HSHELL_WINDOWDESTROYED -> this.updateAppWindows()
             | _ -> ()
 
 
@@ -109,8 +74,7 @@ type Program() as this =
         Desktop(this :> IDesktopNotification).ignore
         this.registerHotKeys()
         this.updateTaskSwitcher(Services.settings.getValue("replaceAltTab"))
-        Services.settings.notifyValue "runAtStartup" this.updateRunAtStartup
-        Services.settings.notifyValue "replaceAltTab" this.updateTaskSwitcher
+        (Services.settings.notifyValue "replaceAltTab" this.updateTaskSwitcher).ignore
         Services.desktop.groupExited.Add <| fun _ -> invoker.asyncInvoke(fun() -> this.updateAppWindows())
         Services.desktop.groupRemoved.Add <| fun _ -> invoker.asyncInvoke(fun() -> this.updateAppWindows())
     
@@ -118,15 +82,6 @@ type Program() as this =
     member this.isTabMonitoringSuspended
         with get() = isTabMonitoringSuspendedCell.value
         and set(value) = isTabMonitoringSuspendedCell.set(value)
-
-    member this.updateRunAtStartup(value)=
-        let runAtStartup = value.cast<bool>()
-        let key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run", true)
-        let keyName = "WindowTabs"
-        if runAtStartup then
-            key.SetValue(keyName, sprintf "\"%s\"" Environment.ProcessPath)
-        else
-            key.DeleteValue(keyName, false)
 
     member this.isAppWindow(window:Window) =
         Services.filter.isAppWindow(window.hwnd)
@@ -144,10 +99,6 @@ type Program() as this =
         if (this :> IProgram).getAutoGroupingEnabled(window.pid.processPath) then
             let hwndZorders = this.hwndZorders()
             let groups = this.desktop.groups
-            let groups = 
-                match this.cast<IProgram>().tabLimit with
-                | Some(tabLimit) -> groups.where(fun g -> g.windows.count < tabLimit)
-                | None -> groups
             let groups = groups.where(fun g-> g.windows.count > 0).sortBy(fun g -> g.windows.map(fun hwnd -> hwndZorders.tryFind(hwnd).def(Int32.MaxValue)).minBy(id))
             let group = groups.tryFind(fun g -> g.windows.map(fun hwnd -> os.windowFromHwnd(hwnd).pid.processPath).contains((=) window.pid.processPath))
             Some(group)
@@ -156,28 +107,31 @@ type Program() as this =
     member this.updateAppWindows() =
         if this.desktop.isDragging.not then
             if inShutdown.value.not then
-                let sw = Diagnostics.Stopwatch.StartNew()
+                this.forgetClosedWindows()
                 os.windowsInZorder.iter <| fun window ->
-                    let t0 = sw.ElapsedMilliseconds
                     this.ensureWindowIsSubscribed(window)
-                    let t1 = sw.ElapsedMilliseconds
                     if this.isTabMonitoringSuspended.not then
                         this.ensureWindowIsGrouped(window)
-                    let t2 = sw.ElapsedMilliseconds
-                    if t2 - t0 > 20L then DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + sprintf " uaw slow %x sub=%d grp=%d\n" (int window.hwnd) (t1 - t0) (t2 - t1))
                 if this.isTabMonitoringSuspended.not then
                     this.releaseLoneManualWindows()
-                let t3 = sw.ElapsedMilliseconds
                 this.destroyEmptyGroups()
-                let t4 = sw.ElapsedMilliseconds
                 this.removeUntabableWindows()
-                let t5 = sw.ElapsedMilliseconds
-                if t5 > 30L then DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + sprintf " uaw total=%d scan=%d destroy=%d untab=%d\n" t5 t3 (t4 - t3) (t5 - t4))
             else
                 this.destroyEmptyGroups()
                 this.removeUntabableWindows()
 
         this.exitIfNeeded()
+
+    /// Drops what is kept for windows that no longer exist: it would pile up, and Windows may give
+    /// the same handle to a new window, which would take over the closed one's tab name.
+    member this.forgetClosedWindows() =
+        let isClosed hwnd = WinUserApi.IsWindow(hwnd).not
+        isSubscribed.value.items.iter <| fun (hwnd, hooks) ->
+            if isClosed hwnd then
+                hooks.Dispose()
+                isSubscribed.map(fun s -> s.remove hwnd)
+        windowNameOverride.value.items.iter <| fun (hwnd, _) ->
+            if isClosed hwnd then windowNameOverride.map(fun names -> names.remove hwnd)
 
     member this.ensureWindowIsSubscribed(window:Window) =
         let hwnd = window.hwnd
@@ -186,7 +140,7 @@ type Program() as this =
             this.isAppWindowStyle(window)
             then
             let registerEvent evt =
-                window.setWinEventHook evt (fun() -> this.receive(WinEvent(hwnd, evt)))
+                window.setWinEventHook evt (fun() -> this.updateAppWindows())
             let hooks = List2([WinEvent.EVENT_OBJECT_SHOW;WinEvent.EVENT_OBJECT_HIDE]).map(registerEvent)
             let dispose = {
                 new IDisposable with
@@ -224,6 +178,7 @@ type Program() as this =
                     ThreadHelper.cancelablePostBack hiddenGraceMs (fun() -> this.refresh()) |> ignore
                 elif WinUserApi.IsWindow(hwnd).not || (DateTime.Now - hiddenSince.[hwnd]).TotalMilliseconds >= float hiddenGraceMs then
                     hiddenSince.Remove(hwnd) |> ignore
+                    if WinUserApi.IsWindow(hwnd).not then Services.filter.setManuallyGrouped hwnd false
                     gi.removeWindow hwnd
 
     member this.findGroupForWindow(window:Window) =
@@ -244,22 +199,7 @@ type Program() as this =
         //need to add this now so we don't end up creating another group for it while waiting for the WgnWindowAdded notification
         isDroppedAndAwaitingGrouping.map(fun s -> s.remove hwnd)
         let withDelay = not isDropped && isNewGroup && delayTabExeNames.contains(window.pid.exeName)
-        (DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " " + (sprintf "addWindowToGroup %x %s" (int hwnd) window.text) + "\n"))
         group.addWindow(hwnd, withDelay)
-        (DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " " + "addWindowToGroup done" + "\n"))
-
-    member this.receive message =
-        (DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " " + (sprintf "receive %A" message) + "\n"))
-        match message with
-        | WinEvent(hwnd, evt) -> ()
-        | ShellEvent(hwnd, evt) ->
-            match evt with
-            | ShellEvent.HSHELL_WINDOWDESTROYED ->
-                isSubscribed.value.tryFind(hwnd).iter <| fun dispose -> dispose.Dispose()
-            | _ ->()
-        | Timer -> ()
-                  
-        this.updateAppWindows()
 
     member this.exitIfNeeded() =
         if inShutdown.value then
@@ -287,9 +227,6 @@ type Program() as this =
             taskSwitchCell.set(None)
         
 
-    //needed to keep hook alive
-    member this.keepAliveReference = keepAliveCell.value
-
     member this.foregroundGroup = this.desktop.foregroundGroup
 
     member this.registerHotKeys() =
@@ -308,12 +245,10 @@ type Program() as this =
         this.desktop.groups.any(fun group -> group.windows.contains((=)hwnd))
 
     
-    member this.refresh() = this.receive(Timer)
+    member this.refresh() = this.updateAppWindows()
 
     interface IProgram with
         member x.version = version
-        member x.isUpgrade = version <> originalVersion
-        member x.isFirstRun = isFirstRun
         member x.refresh() = this.refresh()
         member x.suspendTabMonitoring() = 
             this.isTabMonitoringSuspended <- true
@@ -329,8 +264,6 @@ type Program() as this =
                     gi.removeWindow window
             this.updateAppWindows()
                    
-        member x.tabLimit = None
-     
         member x.setWindowNameOverride((hwnd, name)) = 
             windowNameOverride.set(windowNameOverride.value.add hwnd name)
 
@@ -385,11 +318,6 @@ type Program() as this =
             settingsManager.settingsJson <- settings
             this.registerHotKeys()
 
-        member x.ping() = 
-            ()
-
-        member x.llMouse = llMouseEvent.Publish
-
     interface IDesktopNotification with
         member x.dragDrop(hwnd) =
             isDroppedAndAwaitingGrouping.map <| fun s -> s.add hwnd
@@ -437,6 +365,5 @@ program.run(List2<obj>([
     InputManagerPlugin(Set2(List2([WindowMessages.WM_MOUSEWHEEL])))
     NotifyIconPlugin()
     DragToGroupPlugin()
-    ExceptionHandlerPlugin()
 ]).map(fun o -> o.cast<IPlugin>()))
 GC.KeepAlive(mutex)

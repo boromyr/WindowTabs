@@ -112,10 +112,6 @@ type ServiceProvider() =
                 services.Item(t)
         unbox<'a>(service)
 
-    member this.has<'a>() =
-        let t = typeof<'a>
-        ServiceProvider.localServices.ContainsKey(t) || services.ContainsKey(t)
-
 type WtServiceProvider() =
     inherit ServiceProvider()
     member this.program = this.get<IProgram>()

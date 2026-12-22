@@ -32,6 +32,8 @@ PrivilegesRequired=admin
 PrivilegesRequiredOverridesAllowed=dialog
 UsedUserAreasWarning=no
 CloseApplications=yes
+; The mutex a running WindowTabs holds (Program.fs): Setup and Uninstall ask to close it first
+AppMutex=BemoSoftware.WindowTabs
 WizardStyle=modern
 
 [Languages]
@@ -81,7 +83,6 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "*.pdb"; Flags: recursesubdirs ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\treeviewadv\license.txt"; DestDir: "{app}\licenses"; DestName: "Aga.Controls-license.txt"; Flags: ignoreversion
 
 [Icons]
@@ -91,6 +92,8 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\WindowTabs.exe"; Tasks: deskt
 [Registry]
 ; Same value the program itself writes when "run at startup" is on
 Root: HKCU; Subkey: "SOFTWARE\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "WindowTabs"; ValueData: """{app}\WindowTabs.exe"""; Tasks: autostart; Flags: uninsdeletevalue
+; Also removed on uninstall when it was turned on in the program instead of in Setup
+Root: HKCU; Subkey: "SOFTWARE\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "WindowTabs"; Flags: dontcreatekey uninsdeletevalue
 
 [Run]
 Filename: "{app}\WindowTabs.exe"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent

@@ -164,6 +164,17 @@ type Mon(hMonitor:IntPtr) as this=
         let hMonitor = WinUserApi.MonitorFromPoint(pt.POINT, MonitorFlags.MONITOR_DEFAULTTONULL)
         Mon.fromHMonitor hMonitor
     static member all = List2(Seq.ofArray(Win32Helper.GetMonitorHandles())).map(fun h -> Mon(h))
+    /// Where to put a window so that only its corner pixel stays on screen: the bottom right corner of
+    /// the rightmost monitor (the lowest of them), as no other monitor is right of or below it there.
+    /// Takes the (work area, whole area) of each monitor; the result is in the coordinates window
+    /// placements use, which start at the monitor's work area rather than at its corner.
+    static member offScreenCorner(monitors:(Rect * Rect) list) =
+        match monitors with
+        | [] -> Pt()
+        | _ ->
+            let work, display = monitors |> List.maxBy (fun (work, _) -> work.right, work.bottom)
+            let taskbarOffset = work.location.sub(display.location)
+            work.BR.sub(taskbarOffset).sub(Pt(1, 1))
     override this.Equals(yobj) =
         match yobj with
         | :? Mon as yobj -> this.hMonitor = yobj.hMonitor

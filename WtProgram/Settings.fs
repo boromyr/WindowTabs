@@ -8,6 +8,23 @@ open Microsoft.FSharp.Reflection
 open Newtonsoft.Json
 open Newtonsoft.Json.Linq
  
+/// "Run at startup" is what the registry says: the installer, and uninstalling, change it too.
+module RunAtStartup =
+    let private keyPath = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run"
+    let private valueName = "WindowTabs"
+
+    /// Whether Windows starts this program (another copy of it doesn't count).
+    let isOn() =
+        use key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(keyPath)
+        match (if isNull key then null else key.GetValue(valueName)) with
+        | :? string as command -> String.Equals(command.Trim('"'), Environment.ProcessPath, StringComparison.OrdinalIgnoreCase)
+        | _ -> false
+
+    let set on =
+        use key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(keyPath)
+        if on then key.SetValue(valueName, sprintf "\"%s\"" Environment.ProcessPath)
+        else key.DeleteValue(valueName, false)
+
 type Settings(isStandAlone) as this =
     let mutable cachedSettingsString = None
     let mutable cachedSettingsRec = None
@@ -58,14 +75,23 @@ type Settings(isStandAlone) as this =
                 File.Move(tempPath, this.path, true)
                 this.clearCaches()
             
+    /// Keeps a settings file that cannot be read under another name, and goes on with the defaults.
+    member private this.setAsideBrokenFile(ex:exn) =
+        let brokenPath = this.path + ".bad"
+        lock sync <| fun() ->
+            File.Move(this.path, brokenPath, true)
+            this.clearCaches()
+        hasExistingSettings <- false
+        let message = "The settings file could not be read, so the default settings are used.\n\nThe old file was kept as " + brokenPath + ".\n\nDetails: " + ex.Message
+        MessageBox.Show(message, "Settings Error", MessageBoxButtons.OK, MessageBoxIcon.Warning) |> ignore
+
     member this.settingsJson
-        with get() = 
-            try
-                this.settingsString.map(JObject.Parse).def(JObject())
-            with ex ->
-                let errorMessage = "Error loading settings.\n\nFix or remove the file "  + this.path + ".\n\nDetails: " + ex.Message
-                MessageBox.Show(errorMessage, "Settings Error", MessageBoxButtons.OK, MessageBoxIcon.Warning) |> ignore
-                failwith "Error parsing settings json"
+        with get() =
+            let text = this.settingsString
+            try text.map(JObject.Parse).def(JObject())
+            with :? JsonException as ex ->
+                this.setAsideBrokenFile ex
+                JObject()
         and set(settingsJson:JObject) = this.settingsString <- Some(settingsJson.ToString())
 
     member this.defaultTabAppearance =
@@ -120,62 +146,63 @@ type Settings(isStandAlone) as this =
 
     member this.update f = this.settings <- f(this.settings)
 
+    member private this.readSettings(settingsJson:JObject) : SettingsRec =
+        {
+            includedPaths = Set2(settingsJson.getStringArray("includedPaths").def(List2()))
+            excludedPaths = Set2(settingsJson.getStringArray("excludedPaths").def(List2()))
+            autoGroupingPaths = Set2(settingsJson.getStringArray("autoGroupingPaths").def(List2()))
+            rememberOrderPaths = Set2(settingsJson.getStringArray("rememberOrderPaths").def(List2()))
+            tabOrder = settingsJson.getStringArray("tabOrder").def(List2())
+            excludedTitlePatterns = Set2(settingsJson.getStringArray("excludedTitlePatterns").def(List2()))
+            excludedClasses = Set2(settingsJson.getStringArray("excludedClasses").def(List2()))
+            hideInactiveTabs = settingsJson.getBool("hideInactiveTabs").def(hasExistingSettings.not)
+            enableTabbingByDefault = settingsJson.getBool("enableTabbingByDefault").def(false)
+            combineIconsInTaskbar = settingsJson.getBool("combineIconsInTaskbar").def(hasExistingSettings)
+            replaceAltTab = settingsJson.getBool("replaceAltTab").def(false)
+            groupWindowsInSwitcher = settingsJson.getBool("groupWindowsInSwitcher").def(false)
+            enableCtrlNumberHotKey = settingsJson.getBool("enableCtrlNumberHotKey").def(true)
+            enableHoverActivate = settingsJson.getBool("enableHoverActivate").def(false)
+            autoHide = settingsJson.getBool("autoHide").def(true)
+            enableShiftScroll = settingsJson.getBool("enableShiftScroll").def(true)
+            tabsInTitleBar = settingsJson.getBool("tabsInTitleBar").def(true)
+            showNewTabButton = settingsJson.getBool("showNewTabButton").def(true)
+            version = settingsJson.getString("version").def(String.Empty)
+            alignment = settingsJson.getString("alignment").def("Center")
+            language = settingsJson.getString("language").def("auto")
+            dragToGroupKey = settingsJson.getString("dragToGroupKey").def("Ctrl")
+            tabAppearance =
+                let appearanceObject = settingsJson.getObject("tabAppearance").def(JObject())
+                appearanceObject.items.fold this.defaultTabAppearance <| fun appearance (key,value) ->
+                try
+                    let value =
+                        let rawValue = (value :?> JValue).Value
+                        let fieldType = Serialize.getFieldType (appearance.GetType()) key
+                        if fieldType = typeof<Int32> then 
+                            box(unbox<Int64>(rawValue).Int32)
+                        elif fieldType = typeof<Color> then 
+                            let colorStr = unbox<string>(rawValue)
+                            box(Color.FromRGB(Int32.Parse(colorStr, Globalization.NumberStyles.HexNumber)))
+                        else 
+                            failwith "UNKNOWN APPEARANCE FIELD TYPE"
+
+                    Serialize.writeField appearance key value :?> TabAppearanceInfo
+                with ex ->
+                    let errorMessage = "Error loading Appearance setting '" + key + "'. Using default value."
+                    MessageBox.Show(errorMessage, "Appearance Setting Error", MessageBoxButtons.OK, MessageBoxIcon.Warning) |> ignore
+                    appearance 
+        }
+
     member x.settings
         with get() =
-            if cachedSettingsRec.IsNone then 
+            if cachedSettingsRec.IsNone then
                 let settingsJson = this.settingsJson
-                try
-                    let settings = {
-                        includedPaths = Set2(settingsJson.getStringArray("includedPaths").def(List2()))
-                        excludedPaths = Set2(settingsJson.getStringArray("excludedPaths").def(List2()))
-                        autoGroupingPaths = Set2(settingsJson.getStringArray("autoGroupingPaths").def(List2()))
-                        rememberOrderPaths = Set2(settingsJson.getStringArray("rememberOrderPaths").def(List2()))
-                        tabOrder = settingsJson.getStringArray("tabOrder").def(List2())
-                        excludedTitlePatterns = Set2(settingsJson.getStringArray("excludedTitlePatterns").def(List2()))
-                        excludedClasses = Set2(settingsJson.getStringArray("excludedClasses").def(List2()))
-                        runAtStartup = settingsJson.getBool("runAtStartup").def(hasExistingSettings.not)
-                        hideInactiveTabs = settingsJson.getBool("hideInactiveTabs").def(hasExistingSettings.not)
-                        enableTabbingByDefault = settingsJson.getBool("enableTabbingByDefault").def(false)
-                        combineIconsInTaskbar = settingsJson.getBool("combineIconsInTaskbar").def(hasExistingSettings)
-                        replaceAltTab = settingsJson.getBool("replaceAltTab").def(false)
-                        groupWindowsInSwitcher = settingsJson.getBool("groupWindowsInSwitcher").def(false)
-                        enableCtrlNumberHotKey = settingsJson.getBool("enableCtrlNumberHotKey").def(true)
-                        enableHoverActivate = settingsJson.getBool("enableHoverActivate").def(false)
-                        autoHide = settingsJson.getBool("autoHide").def(true)
-                        enableShiftScroll = settingsJson.getBool("enableShiftScroll").def(true)
-                        tabsInTitleBar = settingsJson.getBool("tabsInTitleBar").def(true)
-                        showNewTabButton = settingsJson.getBool("showNewTabButton").def(true)
-                        version = settingsJson.getString("version").def(String.Empty)
-                        alignment = settingsJson.getString("alignment").def("Center")
-                        language = settingsJson.getString("language").def("auto")
-                        dragToGroupKey = settingsJson.getString("dragToGroupKey").def("Ctrl")
-                        tabAppearance =
-                            let appearanceObject = settingsJson.getObject("tabAppearance").def(JObject())
-                            appearanceObject.items.fold this.defaultTabAppearance <| fun appearance (key,value) ->
-                            try
-                                let value =
-                                    let rawValue = (value :?> JValue).Value
-                                    let fieldType = Serialize.getFieldType (appearance.GetType()) key
-                                    if fieldType = typeof<Int32> then 
-                                        box(unbox<Int64>(rawValue).Int32)
-                                    elif fieldType = typeof<Color> then 
-                                        let colorStr = unbox<string>(rawValue)
-                                        box(Color.FromRGB(Int32.Parse(colorStr, Globalization.NumberStyles.HexNumber)))
-                                    else 
-                                        failwith "UNKNOWN APPEARANCE FIELD TYPE"
-
-                                Serialize.writeField appearance key value :?> TabAppearanceInfo
-                            with ex ->
-                                let errorMessage = "Error loading Appearance setting '" + key + "'. Using default value."
-                                MessageBox.Show(errorMessage, "Appearance Setting Error", MessageBoxButtons.OK, MessageBoxIcon.Warning) |> ignore
-                                appearance 
-                    }
-                    cachedSettingsRec <- Some(settings)
-                with ex ->
-                    let errorMessage = "Error loading settings.\n\nFix or remove the file "  + this.path + ".\n\nDetails: " + ex.Message
-                    MessageBox.Show(errorMessage, "Settings Error", MessageBoxButtons.OK, MessageBoxIcon.Warning) |> ignore
-                    failwith "Error parsing settings json"
-                    
+                let settings =
+                    try this.readSettings settingsJson
+                    with ex ->
+                        // valid JSON, but with a value of the wrong kind
+                        this.setAsideBrokenFile ex
+                        this.readSettings(JObject())
+                cachedSettingsRec <- Some(settings)
             cachedSettingsRec.Value
 
         and set(settings) =
@@ -184,7 +211,6 @@ type Settings(isStandAlone) as this =
             settingsJson.setString("alignment", settings.alignment)
             settingsJson.setString("language", settings.language)
             settingsJson.setString("dragToGroupKey", settings.dragToGroupKey)
-            settingsJson.setBool("runAtStartup", settings.runAtStartup)
             settingsJson.setBool("hideInactiveTabs", settings.hideInactiveTabs)
             settingsJson.setBool("enableTabbingByDefault", settings.enableTabbingByDefault)
             settingsJson.setBool("combineIconsInTaskbar", settings.combineIconsInTaskbar)
@@ -241,8 +267,11 @@ type Settings(isStandAlone) as this =
                 | Some(value) -> value
 
         member x.notifyValue key f =
-            settingChangedEvent.Publish.Add <| fun(changedKey, value) ->
-                if changedKey = key then f(value)
+            // groups come and go on their own threads, and adding to an event is not thread safe
+            let subscription = lock settingChangedEvent <| fun() ->
+                settingChangedEvent.Publish.Subscribe(fun(changedKey, value) -> if changedKey = key then f(value))
+            { new IDisposable with
+                member x.Dispose() = lock settingChangedEvent subscription.Dispose }
 
         member x.root
             with get() = this.settingsJson

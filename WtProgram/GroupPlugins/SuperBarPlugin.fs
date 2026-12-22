@@ -37,7 +37,7 @@ type TaskBarButton(info) as this =
     let _os = OS()
     let invoker = Invoker()
     let mutable overlayInitialized = false
-    let taskbar = _os.getTaskbar().Value
+    let taskbar = _os.getTaskbar()
     let infoCell = Cell.create(None)
     let tabWindowsCell = Cell.create(Map2())
     let windowsToDispose = Cell.create(Set2())
@@ -155,7 +155,7 @@ type TaskBarButton(info) as this =
                 let hicon = Services.openIcon("Bemo.ico").Handle
                 taskbar.SetOverlayIcon(this.window.hwnd, hicon, "WindowTabs")
        
-    member this.tabWindow key = tabWindowsCell.value.find(key).window
+    member this.tabWindow key = tabWindowsCell.value.tryFind(key).map(fun tab -> tab.window)
 
     member this.createDwmWindow (dwmWindow:DwmWindow) : Window =
         let wndProc m =
@@ -224,7 +224,7 @@ and TaskbarTab(parent:TaskBarButton, config,size) =
 type SuperBarPlugin() as this =
     let _os = OS()
 
-    let _taskbar = _os.getTaskbar().Value
+    let _taskbar = _os.getTaskbar()
 
     let mutable taskbarButton = null
     let mutable taskbarPending = false
@@ -249,74 +249,74 @@ type SuperBarPlugin() as this =
         if visible then this.taskbar.AddTab(hwnd) else this.taskbar.DeleteTab(hwnd)
 
     member this.updateTaskbar() =
-        if this.os.isWin7OrHigher then
-            if this.zorder.length = 1 then
-                match taskbarButton with
-                | null -> ()
-                | button ->
-                    (button :> IDisposable).Dispose()
-                    taskbarButton <- null
-            elif this.zorder.isEmpty.not then
-                let previewBounds = this.ts.bounds.union(this.wtGroup.placementBounds)
-                let top = this.zorder.head
-                let topTab = Tab(top)
-                let tbButtonInfo = {
-                    text = this.ts.tabInfo(topTab).text
-                    bounds = previewBounds
-                    icon = this.ts.tabInfo(topTab).iconSmall
-                    activate = fun() -> this.invokeAsync <| fun() ->
-                        this.tabActivate(Tab(this.zorder.head), true)
-                    toggleMinimizeRestore = fun() -> 
-                        let hwnd = this.zorder.head
-                        let window = this.os.windowFromHwnd(hwnd)
-                        if window.isMinimized then
-                            window.restore()
-                            window.setForeground(true)
-                        else
-                            window.minimize()
-                    tabs = this.ts.lorder.map <| fun tab ->
-                        tab.GetHashCode().ToString(), {
-                            close = fun() -> 
-                                let (Tab(hwnd)) = tab
-                                this.os.windowFromHwnd(hwnd).close()
-                            preview = fun(isThumbnail) -> 
-                                try
-                                    use bmpTs = this.ts.renderTs(Some(tab))
-                                    use bmpHwnd = this.ts.tabInfo(tab).preview()
-                                    let previewBmp = Img(Sz(previewBounds.width, previewBounds.height))
-                                    use previewGfx = previewBmp.graphics
-                                    previewGfx.DrawImage(bmpHwnd.bitmap, this.ts.contentBounds.location.sub(previewBounds.location).Point)
-                                    previewGfx.DrawImage(bmpTs.bitmap, this.ts.bounds.location.sub(previewBounds.location).Point)
-                                    Some(previewBmp)
-                                with _ -> None
-                            activate = fun() -> this.invokeAsync <| fun() ->
-                                this.tabActivate(tab, false)
-                            text = this.ts.tabInfo(tab).text
-                            icon = this.ts.tabInfo(tab).iconSmall
-                        }
-                    close = fun() ->
-                        this.ts.lorder.iter <| fun tab ->
+        if this.zorder.length = 1 then
+            match taskbarButton with
+            | null -> ()
+            | button ->
+                (button :> IDisposable).Dispose()
+                taskbarButton <- null
+        elif this.zorder.isEmpty.not then
+            let previewBounds = this.ts.bounds.union(this.wtGroup.placementBounds)
+            let top = this.zorder.head
+            let topTab = Tab(top)
+            let tbButtonInfo = {
+                text = this.ts.tabInfo(topTab).text
+                bounds = previewBounds
+                icon = this.ts.tabInfo(topTab).iconSmall
+                activate = fun() -> this.invokeAsync <| fun() ->
+                    this.tabActivate(Tab(this.zorder.head), true)
+                toggleMinimizeRestore = fun() -> 
+                    let hwnd = this.zorder.head
+                    let window = this.os.windowFromHwnd(hwnd)
+                    if window.isMinimized then
+                        window.restore()
+                        window.setForeground(true)
+                    else
+                        window.minimize()
+                tabs = this.ts.lorder.map <| fun tab ->
+                    tab.GetHashCode().ToString(), {
+                        close = fun() -> 
                             let (Tab(hwnd)) = tab
                             this.os.windowFromHwnd(hwnd).close()
-                        
+                        preview = fun(isThumbnail) -> 
+                            try
+                                use bmpTs = this.ts.renderTs(Some(tab))
+                                use bmpHwnd = this.ts.tabInfo(tab).preview()
+                                let previewBmp = Img(Sz(previewBounds.width, previewBounds.height))
+                                use previewGfx = previewBmp.graphics
+                                previewGfx.DrawImage(bmpHwnd.bitmap, this.ts.contentBounds.location.sub(previewBounds.location).Point)
+                                previewGfx.DrawImage(bmpTs.bitmap, this.ts.bounds.location.sub(previewBounds.location).Point)
+                                Some(previewBmp)
+                            with _ -> None
+                        activate = fun() -> this.invokeAsync <| fun() ->
+                            this.tabActivate(tab, false)
+                        text = this.ts.tabInfo(tab).text
+                        icon = this.ts.tabInfo(tab).iconSmall
                     }
+                close = fun() ->
+                    this.ts.lorder.iter <| fun tab ->
+                        let (Tab(hwnd)) = tab
+                        this.os.windowFromHwnd(hwnd).close()
+                    
+                }
 
-                let button = 
-                    match taskbarButton with
-                    | null -> 
-                        let button = new TaskBarButton(tbButtonInfo)
-                        taskbarButton <- button
-                        button
-                    | button -> 
-                        button.update(tbButtonInfo)
-                        button
-                        
+            let button = 
+                match taskbarButton with
+                | null -> 
+                    let button = new TaskBarButton(tbButtonInfo)
+                    taskbarButton <- button
+                    button
+                | button -> 
+                    button.update(tbButtonInfo)
+                    button
+                    
 
-                match this.foregroundTab with
-                | Some(tab) ->
-                    this.taskbar.ActivateTab(button.window.hwnd)
-                    this.taskbar.SetTabActive(button.tabWindow(tab.GetHashCode().ToString()).hwnd, button.window.hwnd, 0)
-                | _ -> ()
+            match this.foregroundTab with
+            | Some(tab) ->
+                this.taskbar.ActivateTab(button.window.hwnd)
+                button.tabWindow(tab.GetHashCode().ToString()).iter <| fun tabWindow ->
+                    this.taskbar.SetTabActive(tabWindow.hwnd, button.window.hwnd, 0)
+            | _ -> ()
 
     /// The taskbar calls wait on Explorer (up to a few hundred ms each round): run them once the
     /// tab strip has been updated, and once for a burst of changes
@@ -346,9 +346,10 @@ type SuperBarPlugin() as this =
             
     member this.onFlash(hwnd, flash) =
         if taskbarButton <> null then
-            let tabHwnd = taskbarButton.tabWindow(hwnd.GetHashCode().ToString()).hwnd
             let flags, count = if flash then (FlashWindowExFlags.FLASHW_TRAY, 1) else (FlashWindowExFlags.FLASHW_STOP, 0)
-            Win32Helper.FlashWindow(tabHwnd, flags, 0).ignore
+            // a tab just added may not have its taskbar window yet
+            taskbarButton.tabWindow(hwnd.GetHashCode().ToString()).iter <| fun tabWindow ->
+                Win32Helper.FlashWindow(tabWindow.hwnd, flags, 0).ignore
             Win32Helper.FlashWindow(taskbarButton.window.hwnd, flags, 0).ignore
             taskbarButton.invalidate()
 

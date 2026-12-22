@@ -129,12 +129,9 @@ namespace Bemo
 
     public sealed class WinBaseApi
 	{
-        [DllImport("kernel32.dll")]
-        public static extern bool QueryDosDevice(
-          string lpDeviceName,
-          StringBuilder lpTargetPath,
-          int ucchMax
-        );
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+
+        public static extern bool QueryFullProcessImageName(IntPtr hProcess, int dwFlags, StringBuilder lpExeName, ref int lpdwSize);
         [DllImport("kernel32.dll")]
         public static extern bool CreateProcess(
             String lpApplicationName,

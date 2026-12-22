@@ -29,6 +29,7 @@ Needs the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ```
 dotnet build                             # build\bin\WtProgram\release_win-x64\
+dotnet run --project Tests               # tests
 .\installer\release.ps1 -Version 1.0.0   # installer + portable zip in build\dist (needs Inno Setup 6)
 ```
 

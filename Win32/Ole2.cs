@@ -167,6 +167,8 @@ namespace Bemo
         public static extern IntPtr OleInitialize(IntPtr reserved);
         [DllImport("ole32", CharSet = CharSet.Auto)]
         public static extern IntPtr RegisterDragDrop(IntPtr hwnd, IOleDropTarget dropTarget);
+        [DllImport("ole32")]
+        public static extern IntPtr RevokeDragDrop(IntPtr hwnd);
 
     }
     public static class OleHelper

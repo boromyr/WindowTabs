@@ -11,8 +11,12 @@ $bin = Join-Path $root "build\bin\WtProgram\release_win-x64"
 Remove-Item $dist -Recurse -Force -ErrorAction SilentlyContinue
 New-Item $dist -ItemType Directory | Out-Null
 
+# 0. Tests
+dotnet run --project "$root\Tests\Tests.fsproj" -c Release
+if ($LASTEXITCODE) { throw "tests failed" }
+
 # 1. Framework-dependent build: the folder the installer packages
-dotnet build "$root\WindowTabs.sln" -c Release -nologo -v q
+dotnet build "$root\WindowTabs.sln" -c Release -p:Version=$Version -nologo -v q
 if ($LASTEXITCODE) { throw "build failed" }
 # The self-contained publish below reuses the build output folder, so keep a copy of the framework-dependent output now
 $fdd = Join-Path $root ("build" + [IO.Path]::DirectorySeparatorChar + "fdd")
@@ -22,10 +26,10 @@ Copy-Item $bin $fdd -Recurse
 # 2. Portable: self-contained publish + portable.txt (settings stay next to the exe) + notices
 $portable = Join-Path $dist "WindowTabs-$Version-portable"
 dotnet publish "$root\WtProgram\WtProgram.fsproj" -c Release -r win-x64 --self-contained true `
-  -p:PublishSingleFile=false -p:DebugType=None -o $portable -nologo -v q
+  -p:PublishSingleFile=false -p:DebugType=None -p:Version=$Version -o $portable -nologo -v q
 if ($LASTEXITCODE) { throw "publish failed" }
 "" | Set-Content (Join-Path $portable "portable.txt")
-Copy-Item "$root\LICENSE", "$root\THIRD-PARTY-NOTICES.md" $portable
+Copy-Item "$root\LICENSE" $portable
 Compress-Archive "$portable\*" "$portable.zip"
 Remove-Item $portable -Recurse -Force
 

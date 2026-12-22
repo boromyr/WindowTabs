@@ -60,7 +60,11 @@ type HotKeyView() =
     let page =
         FluentUI.page (resources.GetString("Behavior")) [
             FluentUI.sectionHeader (FluentUI.text "SectionBasics")
-            toggle "runAtStartup" (settingsProperty "runAtStartup")
+            toggle "runAtStartup" {
+                new IProperty<bool> with
+                    member x.value
+                        with get() = RunAtStartup.isOn()
+                        and set(value) = RunAtStartup.set value }
             toggle "hideInactiveTabs" (settingsProperty "hideInactiveTabs")
             toggle "isTabbingEnabledForAllProcessesByDefault" (prop<IFilterService, bool>(Services.filter, "isTabbingEnabledForAllProcessesByDefault"))
             toggle "autoHide" (settingsProperty "autoHide")

@@ -68,15 +68,10 @@ type ShellEvent =
 type IWindow =
     abstract member hwnd : IntPtr
 
-type OS() as this= 
-    let Cell = CellScope()
+type OS() =
 
-    member this.getTaskbar() = if this.isWin7OrHigher then Some(ShellApi.GetTaskbar()) else None
-    
-    member this.isWin7OrHigher =
-        System.Environment.OSVersion.Version.Major >= 6 &&
-        System.Environment.OSVersion.Version.Minor >= 1
-    
+    member this.getTaskbar() = ShellApi.GetTaskbar()
+
     member this.lockForeground() = WinUserApi.LockSetForegroundWindow(1)
     member this.unlockForeground() = WinUserApi.LockSetForegroundWindow(2).ignore
 
@@ -130,7 +125,8 @@ type OS() as this=
         }
 
 
-    member this.windowFromHwnd = Cell.cacheThis this <| fun(hwnd) -> Window(hwnd, this)
+    // not cached: Windows gives the handle of a closed window to a new one, maybe of another program
+    member this.windowFromHwnd (hwnd:IntPtr) : Window = Window(hwnd, this)
 
     member this.registerShellHooks proc : IDisposable =
         let shellHookMsg = WinUserApi.RegisterWindowMessage("SHELLHOOK")
@@ -225,24 +221,14 @@ type OS() as this=
                 with _ -> ()
         }
 
-    member this.dosDevices = 
-        let driveLetters = List2([0..25]).map(fun i -> char(int('A') + i))
-        driveLetters.choose <| fun driveLetter ->
-            let pathLength = 512
-            let path = StringBuilder(pathLength)
-            if WinBaseApi.QueryDosDevice(driveLetter.ToString() + ":", path, pathLength) then
-                Some(path.ToString(), driveLetter)
-            else
-                None
-
     member this.setSingleWinEvent (event:WinEvent) proc =
         let proc hWinEventHook _ hwnd idObject idChild dwEventThread dwmsEventTime =
             proc(hwnd)
         this.setWinEventHook(event, event, proc, 0, 0)
 
 and
-    Window(hwnd:nativeint, os:OS) as this =
-    let Cell = CellScope()
+    Window(hwnd:nativeint, os:OS) =
+    let lazyPid = lazy(Pid(Win32Helper.GetWindowProcessId(hwnd)))
 
     member this.hwnd = hwnd
     
@@ -250,24 +236,22 @@ and
 
     override this.ToString() = this.hwnd.ToString()
 
-    member this.pid = Cell.cacheProp this <| fun() -> Pid(Win32Helper.GetWindowProcessId(hwnd))
+    member this.pid = lazyPid.Value
 
     member this.tid = Win32Helper.GetWindowThreadId(hwnd)
 
-    member this.zorder = os.windowsInZorder.tryFindIndex(fun w -> w.hwnd = hwnd).def(9999)
+    member this.zorder = (Win32Helper.GetWindowsInZOrder() |> Array.tryFindIndex ((=) hwnd)).def(9999)
 
     member this.dwmSetIconicLivePreview (image:Img) =
-        if os.isWin7OrHigher then
-            let mutable ptClient = POINT(0, 0)
-            let hbitmap = image.hbitmap
-            DwmApi.DwmSetIconicLivePreviewBitmap(hwnd, hbitmap, ref ptClient, 0) |> ignore
-            WinGdiApi.DeleteObject(hbitmap) |> ignore
+        let mutable ptClient = POINT(0, 0)
+        let hbitmap = image.hbitmap
+        DwmApi.DwmSetIconicLivePreviewBitmap(hwnd, hbitmap, ref ptClient, 0) |> ignore
+        WinGdiApi.DeleteObject(hbitmap) |> ignore
 
     member this.dwmSetIconicThumbnail (image:Img) =
-        if os.isWin7OrHigher then
-            let hbitmap = image.hbitmap
-            DwmApi.DwmSetIconicThumbnail(hwnd, hbitmap, 0) |> ignore
-            WinGdiApi.DeleteObject(hbitmap) |> ignore
+        let hbitmap = image.hbitmap
+        DwmApi.DwmSetIconicThumbnail(hwnd, hbitmap, 0) |> ignore
+        WinGdiApi.DeleteObject(hbitmap) |> ignore
 
     member this.style = WinUserApi.GetWindowLong(hwnd, WindowLongFieldOffset.GWL_STYLE)
     member this.styleEx = WinUserApi.GetWindowLong(hwnd, WindowLongFieldOffset.GWL_EXSTYLE)
@@ -436,17 +420,15 @@ and
     member this.setAppId appId = Win32Helper.SetWindowAppId(hwnd, appId) |> ignore
     
     member this.dwmInvalidateIconicBitmaps() = 
-        if os.isWin7OrHigher then
-            DwmApi.DwmInvalidateIconicBitmaps(hwnd) |> ignore
+        DwmApi.DwmInvalidateIconicBitmaps(hwnd) |> ignore
 
     member this.dwmSetAttribute attribute value =
-        if os.isWin7OrHigher then
-            let mutable value = value
-            DwmApi.DwmSetWindowAttribute(
-                hwnd, 
-                attribute,
-                ref value,
-                Marshal.SizeOf(typeof<int>)) |> ignore
+        let mutable value = value
+        DwmApi.DwmSetWindowAttribute(
+            hwnd, 
+            attribute,
+            ref value,
+            Marshal.SizeOf(typeof<int>)) |> ignore
 
     member this.move (bounds:Rect) =
         WinUserApi.MoveWindow(
@@ -472,7 +454,7 @@ and
 
     member this.registerHotKey(id, fsModifiers, vk, noRepeat) =  
         let fsModifiers = 
-            if noRepeat && os.isWin7OrHigher then fsModifiers ||| HotKeyConstants.MOD_NOREPEAT
+            if noRepeat then fsModifiers ||| HotKeyConstants.MOD_NOREPEAT
             else fsModifiers
         WinUserApi.RegisterHotKey(hwnd, id, fsModifiers, vk)
 
@@ -497,19 +479,7 @@ and
         WinUserApi.TrackMouseEvent(ref tme) |> ignore
 
     member this.hideOffScreen (size:Sz option) =
-        let frames = System.Environment.StackTrace.Split([|'\n'|]) |> Array.skip 2 |> Array.truncate 4 |> String.concat "\n"
-        DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " hideOffScreen " + this.hwnd.ToString("x") + "\n" + frames + "\n")
-        let corners = Mon.all.map <| fun monitor -> monitor.workRect.BR.sub(monitor.workRect.location)
-        let corner = corners.fold (Pt()) <| fun maxCorner corner ->
-            if maxCorner.x < corner.x then maxCorner else corner
-
-        let corner = corners.fold corner <| fun maxCorner corner ->
-            if  maxCorner.x = corner.x && 
-                maxCorner.y < corner.y then
-                maxCorner
-            else
-                corner
-        let corner = Pt(corner.x-1, corner.y-1)
+        let corner = Mon.offScreenCorner(Mon.all.map(fun mon -> mon.workRect, mon.displayRect).list)
         this.setPlacement({
             this.placement with
                 showCmd = ShowWindowCommands.SW_SHOWNOACTIVATE
@@ -531,35 +501,24 @@ and
           | _ -> failwith "cannot compare values of different types"
 
 and Pid(pid:int) =
-    let os = OS()
-    let Cell = CellScope()
+    let withProcess f =
+        let hProcess = WinBaseApi.OpenProcess(ProcessAccessRights.PROCESS_QUERY_INFORMATION, false, pid)
+        try f hProcess finally WinBaseApi.CloseHandle(hProcess) |> ignore
+    let lazyCanQuery = lazy(withProcess (fun hProcess -> hProcess <> IntPtr.Zero))
+    let lazyPath = lazy(withProcess (fun hProcess ->
+        let mutable size = 1024
+        let sb = StringBuilder(size)
+        WinBaseApi.QueryFullProcessImageName(hProcess, 0, sb, &size) |> ignore
+        sb.ToString()))
 
     member this.pid = pid
     
-    member this.isCurrentProcess = this.pid = os.pid
+    member this.isCurrentProcess = this.pid = WinBaseApi.GetCurrentProcessId()
 
-    member this.canQueryProcess = Cell.cacheProp this <| fun() ->
-        let hProcess = WinBaseApi.OpenProcess(ProcessAccessRights.PROCESS_QUERY_INFORMATION, false, this.pid)
-        let result = hProcess <> IntPtr.Zero
-        WinBaseApi.CloseHandle(hProcess) |> ignore
-        result
+    member this.canQueryProcess = lazyCanQuery.Value
 
-    member private this.processKernelPath = 
-        let hProcess = WinBaseApi.OpenProcess(ProcessAccessRights.PROCESS_QUERY_INFORMATION, false, this.pid)
-        let size = 1024
-        let sb = StringBuilder(size)
-        Psapi.GetProcessImageFileName(hProcess, sb, size) |> ignore
-        let processPath = sb.ToString()
-        WinBaseApi.CloseHandle(hProcess) |> ignore
-        processPath
-
-    member this.processPath = Cell.cacheProp this <| fun() ->
-        let path = os.dosDevices.tryPick <| fun (device, drive) ->
-            if this.processKernelPath.StartsWith(device) then
-                Some(this.processKernelPath.Replace(device, drive.ToString() + ":"))
-            else
-                None
-        path.def(this.processKernelPath)
+    /// Empty if the process has ended or cannot be queried.
+    member this.processPath = lazyPath.Value
 
     member this.exeName = Path.GetFileName(this.processPath).ToLower()
 

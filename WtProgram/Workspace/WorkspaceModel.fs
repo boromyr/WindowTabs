@@ -215,34 +215,23 @@ and
         groups.iter(ws.addGroup)
         ws
 
-type WindowResolver() as this =
-    let os = OS()
-    let mutable hwnds = Services.program.appWindows
-    let hwndToTitle = Map2(hwnds.map(fun hwnd -> (hwnd, os.windowFromHwnd(hwnd).text)))
+/// Finds the open window for each saved one; a window is given out only once.
+type WindowResolver(windows:List2<IntPtr * string>) =
+    let mutable windows = windows
 
-    member this.title(hwnd) = hwndToTitle.find(hwnd)
-    member this.removeHwnd(hwnd) =
-        hwnds <- hwnds.where((<>) hwnd)
-
-    member this.resolve(windowInfo:Dynamic) =
-        let target : string = windowInfo?title
-
-        let isMatch =
-            match windowInfo?matchType with
-            | WorkspaceWindowTitleMatchType.ExactMatch ->
-                fun(title) -> title = target
-            | WorkspaceWindowTitleMatchType.Contains ->
-                fun(title) -> title.Contains(target)
-            | WorkspaceWindowTitleMatchType.StartsWith ->
-                fun(title) -> title.StartsWith(target)
-            | WorkspaceWindowTitleMatchType.EndsWith ->
-                fun(title) -> title.EndsWith(target)
-            | WorkspaceWindowTitleMatchType.RegEx ->
-                let re = Regex(target)
-                fun(title) -> re.IsMatch(title)
-            | _ -> fun(title) -> false
-
-        hwnds.tryFind(this.title >> isMatch)
+    member this.resolve(matchType:WorkspaceWindowTitleMatchType, target:string) =
+        let isMatch : string -> bool =
+            match matchType with
+            | WorkspaceWindowTitleMatchType.ExactMatch -> fun title -> title = target
+            | WorkspaceWindowTitleMatchType.Contains -> fun title -> title.Contains(target)
+            | WorkspaceWindowTitleMatchType.StartsWith -> fun title -> title.StartsWith(target)
+            | WorkspaceWindowTitleMatchType.EndsWith -> fun title -> title.EndsWith(target)
+            // a regex typed wrong matches nothing
+            | WorkspaceWindowTitleMatchType.RegEx -> fun title -> try Regex.IsMatch(title, target) with :? ArgumentException -> false
+            | _ -> fun _ -> false
+        let found = windows.tryFind(snd >> isMatch).map(fst)
+        found.iter <| fun hwnd -> windows <- windows.where(fst >> (<>) hwnd)
+        found
   
 
 type IWorkspaceModel =
@@ -281,9 +270,11 @@ type WorkspaceModel() as this =
         sprintf "Workspace %A" nextNumber
 
     member private this.createWorkspace() =
-        let zorder = os.windowZorders
-        let groups = Services.desktop.groups.enumerate.map <| fun (i, group) ->
-            let windowsInZorder = group.windows.sortBy(zorder.find)
+        let zorders = os.windowZorders
+        let zorder hwnd = zorders.tryFind(hwnd).def(Int32.MaxValue)
+        // a group waiting for the program it launched has no windows yet
+        let groups = Services.desktop.groups.where(fun group -> group.windows.isEmpty.not).enumerate.map <| fun (i, group) ->
+            let windowsInZorder = group.windows.sortBy(zorder)
             let innerZorder = Map2(windowsInZorder.enumerate.map(fun(innerZorder, hwnd) -> hwnd, innerZorder))
             let wsGroup = WorkspaceGroup(
                 name = sprintf "Group %d" (i + 1),
@@ -309,29 +300,32 @@ type WorkspaceModel() as this =
         ws
 
     member private this.restoreWorkspace(workspace:Workspace) =
-        let windowResolver = WindowResolver()
-      
+        let windowResolver = WindowResolver(Services.program.appWindows.map(fun hwnd -> hwnd, os.windowFromHwnd(hwnd).text))
+
         Services.program.suspendTabMonitoring()
+        // whatever goes wrong, new windows must get tabs again afterwards
+        try
+            let hwndToGroup = Map2(Services.desktop.groups.collect <| fun group ->
+                group.windows.map <| fun hwnd -> (hwnd, group)
+            )
+            // a window saved in a group may have no group now
+            let removeWindow hwnd = hwndToGroup.tryFind(hwnd).iter <| fun group -> group.removeWindow(hwnd)
 
-        let hwndToGroup = Map2(Services.desktop.groups.collect <| fun group ->
-            group.windows.map <| fun hwnd -> (hwnd, group)
-        )
-        let removeWindow hwnd = hwndToGroup.find(hwnd).removeWindow(hwnd)
+            workspace.children.iter <| fun (groupInfo) ->
+                let windows : List2<Dynamic> = groupInfo?windows
+                let windows = windows.reverse
+                let windows = windows.sortBy(fun w -> w?zorder).choose(fun w -> windowResolver.resolve(w?matchType, w?title))
 
-        workspace.children.iter <| fun (groupInfo) ->
-            let windows : List2<Dynamic> = groupInfo?windows
-            let windows = windows.reverse
-            let windows = windows.sortBy(fun w -> w?zorder).choose windowResolver.resolve
-            
-            windows.iter removeWindow
-            windows.iter <| fun hwnd -> WinUserApi.ShowWindow(hwnd, ShowWindowCommands.SW_RESTORE).ignore
-            windows.iter <| fun hwnd -> os.windowFromHwnd(hwnd).setPlacement(groupInfo?placement)
-            os.setZorder(windows)
+                if windows.isEmpty.not then
+                    windows.iter removeWindow
+                    windows.iter <| fun hwnd -> WinUserApi.ShowWindow(hwnd, ShowWindowCommands.SW_RESTORE).ignore
+                    windows.iter <| fun hwnd -> os.windowFromHwnd(hwnd).setPlacement(groupInfo?placement)
+                    os.setZorder(windows)
 
-            let group = Services.desktop.createGroup(Services.settings.getValue("combineIconsInTaskbar").cast<bool>())
-            windows.iter <| fun hwnd -> group.addWindow(hwnd, false)
-
-        Services.program.resumeTabMonitoring()
+                    let group = Services.desktop.createGroup(Services.settings.getValue("combineIconsInTaskbar").cast<bool>())
+                    windows.iter <| fun hwnd -> group.addWindow(hwnd, false)
+        finally
+            Services.program.resumeTabMonitoring()
 
     member this.addWorkspace(ws:Workspace) =
         ws.cast<IWorkspaceNode>().removed.Add <| fun() -> this.onWorkspaceRemoved(ws)

@@ -3,6 +3,33 @@ using System.Collections.Generic;
 using System.Text;
 using Bemo.Win32;
 
+namespace Bemo
+{
+    public sealed class HotKeyConstants
+    {
+        public const int HOTKEYF_SHIFT           = 0x01;
+        public const int HOTKEYF_CONTROL         = 0x02;
+        public const int HOTKEYF_ALT             = 0x04;
+        public const int HOTKEYF_EXT             = 0x08;
+        public const int MOD_ALT                 = 0x0001;
+        public const int MOD_CONTROL             = 0x0002;
+        public const int MOD_SHIFT               = 0x0004;
+        public const int MOD_WIN                 = 0x0008;
+        public const int MOD_NOREPEAT = 0x4000;
+        public const int  HKCOMB_NONE            = 0x0001;
+        public const int HKCOMB_S                = 0x0002;
+        public const int HKCOMB_C                = 0x0004;
+        public const int HKCOMB_A                = 0x0008;
+        public const int HKCOMB_SC               = 0x0010;
+        public const int HKCOMB_SA               = 0x0020;
+        public const int  HKCOMB_CA              = 0x0040;
+        public const int  HKCOMB_SCA             = 0x0080;
+        public const int HKM_SETHOTKEY           = (WindowMessages.WM_USER+1);
+        public const int HKM_GETHOTKEY = (WindowMessages.WM_USER + 2);
+        public const int HKM_SETRULES = (WindowMessages.WM_USER + 3);
+    }
+}
+
 namespace Bemo.Win32
 {
     public class HotKeyShortcut

@@ -15,7 +15,7 @@ module private WindowFrameChanges =
         wanted.[hwnd] <- inGroup
         ThreadHelper.queueBackground <| fun() ->
             lock gate <| fun() ->
-                match wanted.TryGetValue(hwnd) with
+                match wanted.TryRemove(hwnd) with
                 | true, inGroup ->
                     Win32Helper.SetCaptionHidden(hwnd, inGroup)
                     if not inGroup then Win32Helper.SetMaximizedTitleBarExtended(hwnd, false)
@@ -96,10 +96,10 @@ type TabStripDecorator(group:WindowGroup) as this =
             this.updateTsPlacementSoon()
 
         this.ts.showNewTabButton <- Services.settings.getValue("showNewTabButton").cast<bool>()
-        Services.settings.notifyValue "showNewTabButton" <| fun value ->
+        group.onSettingChanged "showNewTabButton" <| fun value ->
             this.invokeAsync <| fun() -> this.ts.showNewTabButton <- value.cast<bool>()
 
-        Services.settings.notifyValue "tabsInTitleBar" <| fun _ ->
+        group.onSettingChanged "tabsInTitleBar" <| fun _ ->
             this.invokeAsync <| fun() ->
                 this.updateHiddenCaptions()
                 if this.tabsInTitleBar.not then
@@ -146,12 +146,8 @@ type TabStripDecorator(group:WindowGroup) as this =
                 this.updateTsPlacement()
 
     member private this.updateTsPlacement() =
-        let sw = System.Diagnostics.Stopwatch.StartNew()
         this.extendMaximizedTitleBars()
-        let tExtend = sw.ElapsedMilliseconds
         this.updateTsPlacementNow()
-        if sw.ElapsedMilliseconds > 15L then
-            DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + sprintf " tsPlacement total=%d extend=%d\n" sw.ElapsedMilliseconds tExtend)
 
     member private this.updateTsPlacementNow() =
         if group.bounds.value.IsNone then

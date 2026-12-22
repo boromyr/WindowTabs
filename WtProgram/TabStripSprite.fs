@@ -350,7 +350,8 @@ type TabStripSprite<'id> when 'id : equality = {
         match this.alignment with
         | TabLeft -> 0.0
         | TabCenter -> widthOfEmptySpace / 2.0
-        | TabRight -> widthOfEmptySpace - 60.0
+        // room for the caption buttons, as far as the tabs leave any
+        | TabRight -> max 0.0 (widthOfEmptySpace - float(Dpi.px 60))
             
     member this.tabLocation tab =
         match this.slide with

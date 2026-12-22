@@ -1,10 +1,5 @@
 ﻿namespace Bemo
 
-/// Debug-only trace (Debug.WriteLine); calls are removed from Release builds, arguments included.
-type DbgLog =
-    [<System.Diagnostics.Conditional("DEBUG")>]
-    static member write (line:string) = System.Diagnostics.Debug.Write line
-
 open System
 open System.Collections
 open System.Collections.Generic

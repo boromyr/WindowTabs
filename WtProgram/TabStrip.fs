@@ -20,7 +20,6 @@ type ITabStripMonitor =
 type TabStrip(monitor:ITabStripMonitor) as this =
     let Cell = CellScope(false, true)
     let _os = OS()
-    let taskbar = _os.getTaskbar()
     let tabMovedEvent = Event<_>()
     let contentBoundsCell = Cell.create(Rect())
     let appearanceCell = Cell.create(None)
@@ -323,6 +322,7 @@ type TabStrip(monitor:ITabStripMonitor) as this =
         lorderCell.map(fun l -> l.where((<>) tab))
         zorderCell.map(fun z -> z.where((<>) tab))
         tabInfoCell.map(fun m -> m.remove tab)
+        tabBgColor.map(fun m -> m.remove tab)
         if toolTipTabRef.Value = Some(tab) then
             toolTipTabRef := None
             this.hideToolTip()
@@ -458,6 +458,8 @@ type TabStrip(monitor:ITabStripMonitor) as this =
     member this.destroy() =
         this.hideToolTip()
         toolTip.Dispose()
+        // OLE keeps the drop target (see OleDropTarget), and the whole group with it, until told
+        Ole2Api.RevokeDragDrop(this.hwnd).ignore
         eventHandlersCell.value.items.iter(fun d -> d.Dispose())
         layeredWindowCell.value.iter <| fun w -> (w :?> IDisposable).Dispose()
         this.window.destroy()

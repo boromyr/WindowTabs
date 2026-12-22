@@ -92,7 +92,10 @@ type Desktop(notify:IDesktopNotification) as this =
         groupCell.map(fun g -> g.add(group))
         group.invokeGroup <| fun() -> 
             let ig = group.cast<IGroup>()
-            group.exited.Add <| fun _ -> exitedEvent.Trigger ig
+            group.exited.Add <| fun _ ->
+                // on the desktop thread, like every change to the list of groups
+                invoker.asyncInvoke <| fun() -> groupCell.map(fun g -> g.remove(group))
+                exitedEvent.Trigger ig
             group.removed.Add <| fun _ -> removedEvent.Trigger ig
             TabStripDecorator(group.group).ignore
         group.cast<IGroup>() 

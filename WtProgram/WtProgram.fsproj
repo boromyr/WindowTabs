@@ -7,7 +7,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>Resources\Bemo.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- installer\release.ps1 passes the version being released -->
+    <Version>1.0.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <EnableDefaultEmbeddedResourceItems>false</EnableDefaultEmbeddedResourceItems>
     <SatelliteResourceLanguages>en;ja-JP;it;es;fr;de</SatelliteResourceLanguages>
     <WarningLevel>3</WarningLevel>
@@ -82,7 +84,6 @@
     <Compile Include="DesktopPlugins/InputManagerPlugin.fs" />
     <Compile Include="DesktopPlugins/NotifyIconPlugin.fs" />
     <Compile Include="DesktopPlugins/DragToGroupPlugin.fs" />
-    <Compile Include="DesktopPlugins/ExceptionHandlerPlugin.fs" />
     <Compile Include="Program.fs" />
   </ItemGroup>
   <ItemGroup>
@@ -104,6 +105,10 @@
     <EmbeddedResource Include="Properties/Resources.es.resx" ManifestResourceName="Properties.Resources.es" />
     <EmbeddedResource Include="Properties/Resources.fr.resx" ManifestResourceName="Properties.Resources.fr" />
     <EmbeddedResource Include="Properties/Resources.de.resx" ManifestResourceName="Properties.Resources.de" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Opened from the About page -->
+    <Content Include="..\THIRD-PARTY-NOTICES.md" Link="THIRD-PARTY-NOTICES.md" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="Interop.SHDocVw">
