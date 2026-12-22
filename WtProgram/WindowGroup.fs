@@ -26,6 +26,7 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
     let topMovingEvent = Event<unit>()
     // the top window's position last handled on a location change
     let mutable lastTopLocation = None
+    let iconRetries = System.Collections.Generic.Dictionary<IntPtr, int>()
 
     let isDestroyed = Cell.create(false)
     let zorderCell = Cell.create(List2<IntPtr>())
@@ -241,6 +242,20 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
         let ti = this.getTabInfo(hwnd)
         DbgLog.write(System.DateTime.Now.ToString("HH:mm:ss.fff") + " gti end\n")
         this.ts.setTabInfo(Tab(hwnd), ti)
+        this.retryIconLater(hwnd, ti)
+
+    /// A window that is busy (still loading) may not answer WM_GETICON in time, and leaves the default
+    /// icon on its tab: read it again a few times, until the window gives a real one.
+    member private this.retryIconLater(hwnd, ti:TabInfo) =
+        if obj.ReferenceEquals(ti.iconSmall, System.Drawing.SystemIcons.Application) then
+            let tries = match iconRetries.TryGetValue(hwnd) with | true, n -> n | _ -> 0
+            if tries < 5 && this.windows.contains(hwnd) then
+                iconRetries.[hwnd] <- tries + 1
+                async {
+                    do! Async.Sleep(500 <<< tries)
+                    this.invokeAsync <| fun() -> if this.windows.contains(hwnd) then this.setTabInfo hwnd
+                } |> Async.Start
+        else iconRetries.Remove(hwnd) |> ignore
 
     member private this.setTsParent(parentHwnd) =
         this.os.windowFromHwnd(this.ts.hwnd).setParent(this.os.windowFromHwnd(parentHwnd))

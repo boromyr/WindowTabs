@@ -299,11 +299,7 @@ namespace Bemo
 
         private static readonly System.Collections.Generic.Dictionary<IntPtr, System.Collections.Generic.Queue<long>> recentMoves =
             new System.Collections.Generic.Dictionary<IntPtr, System.Collections.Generic.Queue<long>>();
-        private static void TraceMove(IntPtr hwnd, int top, int to, bool extended, string what)
-        {
-            try { System.IO.File.AppendAllText(@"C:\temp\wt.log", DateTime.Now.ToString("HH:mm:ss.fff") + " titlebar " + what + " " + hwnd + " top=" + top + " to=" + to + " ext=" + extended + "\n"); }
-            catch (Exception) { }
-        }
+
         /// <summary>
         /// Windows keeps the top of a maximized window's title bar (its resize border) above the
         /// screen, so the title bar is lower than when the window is not maximized. Extending moves
@@ -339,10 +335,9 @@ namespace Bemo
                 System.Collections.Generic.Queue<long> moves;
                 if (!recentMoves.TryGetValue(hwnd, out moves)) recentMoves[hwnd] = moves = new System.Collections.Generic.Queue<long>();
                 while (moves.Count > 0 && now - moves.Peek() > 3000) moves.Dequeue();
-                if (moves.Count >= 4) { TraceMove(hwnd, window.Top, to, extended, "SKIPPED"); return; }
+                if (moves.Count >= 4) return;
                 moves.Enqueue(now);
             }
-            TraceMove(hwnd, window.Top, to, extended, "move");
             // Windows puts a maximized window back in place when it is moved, so take the
             // maximized state away for the move; that also overwrites the restore position.
             WINDOWPLACEMENT placement = WINDOWPLACEMENT.NewWindowPlacement();

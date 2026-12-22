@@ -47,7 +47,6 @@ type Program() as this =
     let version = "2025.06.30"
     let isStandAlone = System.Diagnostics.Debugger.IsAttached 
 
-    let mutex = new Mutex(false, "BemoSoftware.WindowTabs")
     let Cell = CellScope()
     let os = OS()
     let invoker = InvokerService.invoker
@@ -400,11 +399,6 @@ type Program() as this =
             
 
     member this.run(plugins:List2<IPlugin>) =  
-        if System.Diagnostics.Debugger.IsAttached.not then
-            if mutex.WaitOne(TimeSpan.FromSeconds(0.5), false).not then
-                MessageBox.Show("Another instance of WindowTabs is running, please close it before running this instance.", "WindowTabs is already running.").ignore
-                exit(0)
-
         Application.EnableVisualStyles()
         Services.register(this :> IProgram)
         Services.register(FilterService() :> IFilterService)
@@ -428,6 +422,16 @@ Application.SetHighDpiMode(HighDpiMode.SystemAware) |> ignore
 // designer-made forms were laid out for
 Application.SetDefaultFont(SystemFonts.DefaultFont)
 Application.SetCompatibleTextRenderingDefault(false)
+// Must come before Program(): its constructor installs shell hooks, and the message box pumps
+// their messages while the services they use are not registered yet.
+let mutex = new Mutex(false, "BemoSoftware.WindowTabs")
+if System.Diagnostics.Debugger.IsAttached.not then
+    let acquired =
+        // the previous instance was killed while this one was waiting: the mutex is ours
+        try mutex.WaitOne(TimeSpan.FromSeconds(0.5), false) with :? AbandonedMutexException -> true
+    if acquired.not then
+        MessageBox.Show("Another instance of WindowTabs is running, please close it before running this instance.", "WindowTabs is already running.").ignore
+        exit(0)
 let program = Program()
 program.run(List2<obj>([
     InputManagerPlugin(Set2(List2([WindowMessages.WM_MOUSEWHEEL])))
@@ -435,3 +439,4 @@ program.run(List2<obj>([
     DragToGroupPlugin()
     ExceptionHandlerPlugin()
 ]).map(fun o -> o.cast<IPlugin>()))
+GC.KeepAlive(mutex)
