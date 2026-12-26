@@ -1,6 +1,7 @@
 <img src="WtProgram/Resources/Bemo.ico" width="60" height="60" alt="icon" align="left"/>
 
 # WindowTabs
+<img width="988" height="108" alt="image" src="https://github.com/user-attachments/assets/95da774a-4c4a-479e-a4b3-80fef1e279f5" />
 
 Browser-style tabbed window management for the Windows desktop. Group any windows into tabs, drag windows onto each other, switch with Ctrl+1…9.
 
