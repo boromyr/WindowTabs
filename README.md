@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="WtProgram/Resources/Bemo.ico" width="72" height="72" alt="WindowTabs icon"/>
+<img src="docs/images/icon.png" width="72" height="72" alt="WindowTabs icon"/>
 
 # WindowTabs
 
@@ -88,6 +88,8 @@ dotnet build                             # build\bin\WtProgram\release_win-x64\
 dotnet run --project Tests               # tests
 .\installer\release.ps1 -Version 1.0.0   # installer + portable zip in build\dist (needs Inno Setup 6)
 ```
+
+To publish a release, push a version tag (`git tag 1.0.1`, then `git push origin 1.0.1`) or run the **Release** workflow from the Actions page. It runs the tests and uploads the installer, the portable zip and the checksums.
 
 ## Credits
 
