@@ -57,11 +57,11 @@ module internal UIText =
         | null -> key
         | value -> value
 
-type IntEditor() =
+type IntEditor(minimum:int, maximum:int) =
     let control =
         let control = FluentNumberBox()
-        control.Minimum <- 1
-        control.Maximum <- 1000
+        control.Minimum <- minimum
+        control.Maximum <- maximum
         control.Font <- FluentTheme.Body
         control.Size <- Size(Dpi.px 120, Dpi.px 32)
         control.Margin <- Padding(0)

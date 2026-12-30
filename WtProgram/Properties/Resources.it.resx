@@ -193,7 +193,7 @@
     <value>Rientro (schede dentro la finestra)</value>
   </data>
   <data name="Indent Normal" xml:space="preserve">
-    <value>Rientro (schede sopra la finestra)</value>
+    <value>Rientro (schede sopra la finestra o nella barra del titolo)</value>
   </data>
   <data name="isTabbingEnabledForAllProcessesByDefault" xml:space="preserve">
     <value>Abilita le schede per tutti i programmi per impostazione predefinita</value>
@@ -461,5 +461,77 @@
   </data>
   <data name="AboutNotices" xml:space="preserve">
     <value>Avvisi di terze parti</value>
+  </data>
+  <data name="TabGap" xml:space="preserve">
+    <value>Distanza tra le schede</value>
+  </data>
+  <data name="TabPadding" xml:space="preserve">
+    <value>Margine interno</value>
+  </data>
+  <data name="SectionBorder" xml:space="preserve">
+    <value>Bordo</value>
+  </data>
+  <data name="BorderWidth" xml:space="preserve">
+    <value>Spessore (0 = nessuno)</value>
+  </data>
+  <data name="CornerRadius" xml:space="preserve">
+    <value>Raggio degli angoli</value>
+  </data>
+  <data name="boldActiveTab" xml:space="preserve">
+    <value>Titolo in grassetto sulla scheda attiva</value>
+  </data>
+  <data name="closeButton" xml:space="preserve">
+    <value>Pulsante di chiusura sulle schede</value>
+  </data>
+  <data name="CloseButtonAlways" xml:space="preserve">
+    <value>Sempre</value>
+  </data>
+  <data name="CloseButtonHover" xml:space="preserve">
+    <value>Al passaggio</value>
+  </data>
+  <data name="CloseButtonNever" xml:space="preserve">
+    <value>Mai</value>
+  </data>
+  <data name="MenuTabColor" xml:space="preserve">
+    <value>Colore della scheda</value>
+  </data>
+  <data name="ColorNone" xml:space="preserve">
+    <value>Nessuno</value>
+  </data>
+  <data name="ColorRed" xml:space="preserve">
+    <value>Rosso</value>
+  </data>
+  <data name="ColorOrange" xml:space="preserve">
+    <value>Arancione</value>
+  </data>
+  <data name="ColorYellow" xml:space="preserve">
+    <value>Giallo</value>
+  </data>
+  <data name="ColorGreen" xml:space="preserve">
+    <value>Verde</value>
+  </data>
+  <data name="ColorBlue" xml:space="preserve">
+    <value>Blu</value>
+  </data>
+  <data name="ColorPurple" xml:space="preserve">
+    <value>Viola</value>
+  </data>
+  <data name="ColorPink" xml:space="preserve">
+    <value>Rosa</value>
+  </data>
+  <data name="ColorGray" xml:space="preserve">
+    <value>Grigio</value>
+  </data>
+  <data name="TabEdgeMargin" xml:space="preserve">
+    <value>Margine dai bordi della finestra</value>
+  </data>
+  <data name="TabEdgeMargin_Description" xml:space="preserve">
+    <value>Anche sopra le schede, quando sono nella barra del titolo</value>
+  </data>
+  <data name="Height_Description" xml:space="preserve">
+    <value>Nella barra del titolo le schede non superano l'altezza della barra</value>
+  </data>
+  <data name="Indent Flipped_Description" xml:space="preserve">
+    <value>Usato quando sopra la finestra non c'è spazio, per esempio se è massimizzata</value>
   </data>
 </root>

@@ -182,6 +182,8 @@ namespace Bemo
         const int WTA_NONCLIENT = 1;
         const uint WTNCA_NODRAWCAPTION = 0x1;
         const uint WTNCA_NODRAWICON = 0x2;
+        // without it the place of the hidden icon still closes the window on a double click
+        const uint WTNCA_NOSYSMENU = 0x4;
 
         /// <summary>
         /// Gets the part of the window's title bar to the left of the caption buttons, in the
@@ -250,6 +252,70 @@ namespace Bemo
         private static readonly System.Collections.Generic.Dictionary<IntPtr, System.Collections.Generic.Queue<long>> recentMoves =
             new System.Collections.Generic.Dictionary<IntPtr, System.Collections.Generic.Queue<long>>();
 
+        // Left on the windows whose title bar was changed. It stays with the window when this program
+        // is killed or crashes, so the next run finds the windows to put right.
+        private const string TitleBarChangedProp = "WindowTabs_TitleBarChanged";
+        // its values: the window was only moved, or its text and icon were hidden
+        private static readonly IntPtr TitleBarMoved = new IntPtr(1), CaptionHidden = new IntPtr(2);
+
+        /// <summary>
+        /// Gives the window back the title bar Windows draws: text, icon and, if maximized, position.
+        /// </summary>
+        public static void RestoreTitleBar(IntPtr hwnd)
+        {
+            SetCaptionHidden(hwnd, false);
+            SetMaximizedTitleBarExtended(hwnd, false);
+            // whatever its value: both are set from different threads, and the last one stays
+            if (WinUserApi.RemoveProp(hwnd, TitleBarChangedProp) != IntPtr.Zero) RefreshCaptionIcon(hwnd);
+        }
+
+        /// <summary>
+        /// Windows decides whether to draw the title bar's icon only when the icon changes or the window
+        /// is shown, not when it is hidden or allowed again, and redrawing does not help: change the icon
+        /// for a moment. The window never stays without one, as others (our tabs too) may be reading it.
+        /// </summary>
+        private static void RefreshCaptionIcon(IntPtr hwnd)
+        {
+            IntPtr previous;
+            foreach (int type in new[] { IconTypeCodes.ICON_SMALL, IconTypeCodes.ICON_BIG })
+            {
+                IntPtr icon;
+                if (WinUserApi.SendMessageTimeout(hwnd, WindowMessages.WM_GETICON, (IntPtr)type, IntPtr.Zero,
+                    SendMessageTimeoutFlags.SMTO_ABORTIFHUNG, 500, out icon) == IntPtr.Zero) return;
+                if (icon == IntPtr.Zero) continue;
+                IntPtr copy = WinUserApi.CopyIcon(icon);
+                if (copy == IntPtr.Zero) return;
+                bool changed = SendSetIcon(hwnd, type, copy, out previous);
+                if (SendSetIcon(hwnd, type, icon, out previous)) WinUserApi.DestroyIcon(copy);
+                // a slow window may still take the copy: put its own icon back after it
+                else if (changed || !WinUserApi.IsHungAppWindow(hwnd)) WinUserApi.PostMessage(hwnd, WindowMessages.WM_SETICON, (IntPtr)type, icon);
+                return;
+            }
+
+            // the icon comes from the window class: give it to the window for a moment. The small one that
+            // Windows makes from the big one does not work from another program, so the big one goes first
+            IntPtr classIcon = WinUserApi.GetClassLong(hwnd, ClassLongFieldOffset.GCL_HICON);
+            if (classIcon == IntPtr.Zero) classIcon = WinUserApi.GetClassLong(hwnd, ClassLongFieldOffset.GCL_HICONSM);
+            if (classIcon == IntPtr.Zero) return;
+            SendSetIcon(hwnd, IconTypeCodes.ICON_SMALL, classIcon, out previous);
+            if (!SendSetIcon(hwnd, IconTypeCodes.ICON_SMALL, IntPtr.Zero, out previous))
+                WinUserApi.PostMessage(hwnd, WindowMessages.WM_SETICON, (IntPtr)IconTypeCodes.ICON_SMALL, IntPtr.Zero);
+        }
+
+        private static bool SendSetIcon(IntPtr hwnd, int type, IntPtr icon, out IntPtr previous)
+        {
+            return WinUserApi.SendMessageTimeout(hwnd, WindowMessages.WM_SETICON, (IntPtr)type, icon,
+                SendMessageTimeoutFlags.SMTO_ABORTIFHUNG, 500, out previous) != IntPtr.Zero;
+        }
+
+        /// <summary>
+        /// The windows whose title bar is still changed, by this run of the program or an earlier one.
+        /// </summary>
+        public static IntPtr[] GetWindowsWithChangedTitleBar()
+        {
+            return Array.FindAll(GetWindowsInZOrder(), hwnd => WinUserApi.GetProp(hwnd, TitleBarChangedProp) != IntPtr.Zero);
+        }
+
         /// <summary>
         /// Windows keeps the top of a maximized window's title bar (its resize border) above the
         /// screen, so the title bar is lower than when the window is not maximized. Extending moves
@@ -285,13 +351,15 @@ namespace Bemo
                 System.Collections.Generic.Queue<long> moves;
                 if (!recentMoves.TryGetValue(hwnd, out moves)) recentMoves[hwnd] = moves = new System.Collections.Generic.Queue<long>();
                 while (moves.Count > 0 && now - moves.Peek() > 3000) moves.Dequeue();
-                if (moves.Count >= 4) return;
+                // the window is always put back when it leaves its group
+                if (extended && moves.Count >= 4) return;
                 moves.Enqueue(now);
             }
             // Windows puts a maximized window back in place when it is moved, so take the
             // maximized state away for the move; that also overwrites the restore position.
             WINDOWPLACEMENT placement = WINDOWPLACEMENT.NewWindowPlacement();
             if (WinUserApi.GetWindowPlacement(hwnd, ref placement) == 0) return;
+            if (extended && WinUserApi.GetProp(hwnd, TitleBarChangedProp) == IntPtr.Zero) WinUserApi.SetProp(hwnd, TitleBarChangedProp, TitleBarMoved);
             IntPtr style = WinUserApi.GetWindowLong(hwnd, WindowLongFieldOffset.GWL_STYLE);
             WinUserApi.SetWindowLong(hwnd, WindowLongFieldOffset.GWL_STYLE, new IntPtr(style.ToInt64() & ~(long)WindowsStyles.WS_MAXIMIZE));
             WinUserApi.SetWindowPos(hwnd, IntPtr.Zero, window.Left, to, window.Right - window.Left, window.Bottom - to,
@@ -335,27 +403,6 @@ namespace Bemo
             }
         }
 
-        [DllImport("user32.dll")]
-        static extern IntPtr GetDC(IntPtr hwnd);
-        [DllImport("user32.dll")]
-        static extern int ReleaseDC(IntPtr hwnd, IntPtr hdc);
-        [DllImport("gdi32.dll")]
-        static extern uint GetPixel(IntPtr hdc, int x, int y);
-
-        /// <summary>
-        /// The color shown on the screen at the point.
-        /// </summary>
-        public static Color GetScreenPixel(Point pt)
-        {
-            IntPtr hdc = GetDC(IntPtr.Zero);
-            try
-            {
-                uint colorRef = GetPixel(hdc, pt.X, pt.Y);
-                return Color.FromArgb((int)(colorRef & 0xFF), (int)((colorRef >> 8) & 0xFF), (int)((colorRef >> 16) & 0xFF));
-            }
-            finally { ReleaseDC(IntPtr.Zero, hdc); }
-        }
-
         [DllImport("dwmapi.dll")]
         static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
         const int DWMWA_CLOAKED = 14;
@@ -380,12 +427,16 @@ namespace Bemo
         /// </summary>
         public static void SetCaptionHidden(IntPtr hwnd, bool hidden)
         {
+            bool wasHidden = WinUserApi.GetProp(hwnd, TitleBarChangedProp) == CaptionHidden;
+            if (hidden) WinUserApi.SetProp(hwnd, TitleBarChangedProp, CaptionHidden);
             try
             {
                 WTA_OPTIONS options = new WTA_OPTIONS();
-                options.Mask = WTNCA_NODRAWCAPTION | WTNCA_NODRAWICON;
+                options.Mask = WTNCA_NODRAWCAPTION | WTNCA_NODRAWICON | WTNCA_NOSYSMENU;
                 options.Flags = hidden ? options.Mask : 0;
                 SetWindowThemeAttribute(hwnd, WTA_NONCLIENT, ref options, Marshal.SizeOf(typeof(WTA_OPTIONS)));
+                // showing it again is up to RestoreTitleBar
+                if (hidden && !wasHidden) RefreshCaptionIcon(hwnd);
             }
             catch (DllNotFoundException) { }
             catch (EntryPointNotFoundException) { }

@@ -190,10 +190,10 @@
     <value>非アクティブウィンドウのタブを隠す</value>
   </data>
   <data name="Indent Flipped" xml:space="preserve">
-    <value>インデント(Flipped)</value>
+    <value>インデント(ウィンドウ内のタブ)</value>
   </data>
   <data name="Indent Normal" xml:space="preserve">
-    <value>インデント(通常)</value>
+    <value>インデント(ウィンドウの上またはタイトルバー内のタブ)</value>
   </data>
   <data name="isTabbingEnabledForAllProcessesByDefault" xml:space="preserve">
     <value>全てのプログラムでタブを使う</value>
@@ -461,5 +461,77 @@
   </data>
   <data name="AboutNotices" xml:space="preserve">
     <value>サードパーティの通知</value>
+  </data>
+  <data name="TabGap" xml:space="preserve">
+    <value>タブの間隔</value>
+  </data>
+  <data name="TabPadding" xml:space="preserve">
+    <value>内側の余白</value>
+  </data>
+  <data name="SectionBorder" xml:space="preserve">
+    <value>枠線</value>
+  </data>
+  <data name="BorderWidth" xml:space="preserve">
+    <value>太さ（0 = なし）</value>
+  </data>
+  <data name="CornerRadius" xml:space="preserve">
+    <value>角の丸み</value>
+  </data>
+  <data name="boldActiveTab" xml:space="preserve">
+    <value>アクティブなタブのタイトルを太字にする</value>
+  </data>
+  <data name="closeButton" xml:space="preserve">
+    <value>タブの閉じるボタン</value>
+  </data>
+  <data name="CloseButtonAlways" xml:space="preserve">
+    <value>常に表示</value>
+  </data>
+  <data name="CloseButtonHover" xml:space="preserve">
+    <value>ホバー時</value>
+  </data>
+  <data name="CloseButtonNever" xml:space="preserve">
+    <value>表示しない</value>
+  </data>
+  <data name="MenuTabColor" xml:space="preserve">
+    <value>タブの色</value>
+  </data>
+  <data name="ColorNone" xml:space="preserve">
+    <value>なし</value>
+  </data>
+  <data name="ColorRed" xml:space="preserve">
+    <value>赤</value>
+  </data>
+  <data name="ColorOrange" xml:space="preserve">
+    <value>オレンジ</value>
+  </data>
+  <data name="ColorYellow" xml:space="preserve">
+    <value>黄</value>
+  </data>
+  <data name="ColorGreen" xml:space="preserve">
+    <value>緑</value>
+  </data>
+  <data name="ColorBlue" xml:space="preserve">
+    <value>青</value>
+  </data>
+  <data name="ColorPurple" xml:space="preserve">
+    <value>紫</value>
+  </data>
+  <data name="ColorPink" xml:space="preserve">
+    <value>ピンク</value>
+  </data>
+  <data name="ColorGray" xml:space="preserve">
+    <value>グレー</value>
+  </data>
+  <data name="TabEdgeMargin" xml:space="preserve">
+    <value>ウィンドウの端からの余白</value>
+  </data>
+  <data name="TabEdgeMargin_Description" xml:space="preserve">
+    <value>タイトルバー内のタブでは上側にも適用されます</value>
+  </data>
+  <data name="Height_Description" xml:space="preserve">
+    <value>タイトルバー内のタブは、バーの高さを超えません</value>
+  </data>
+  <data name="Indent Flipped_Description" xml:space="preserve">
+    <value>最大化時など、ウィンドウの上に空きがない場合に使われます</value>
   </data>
 </root>

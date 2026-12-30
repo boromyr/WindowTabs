@@ -23,10 +23,11 @@ let strip count width alignment : TabStripSprite<int> =
                 tabHeight = 25; tabMaxWidth = 200; tabOverlap = 20; tabHeightOffset = 1; tabIndentFlipped = 0; tabIndentNormal = 0
                 tabTextColor = black; tabNormalBgColor = black; tabHighlightBgColor = black
                 tabActiveBgColor = black; tabFlashBgColor = black; tabBorderColor = black
+                tabBorderWidth = 1; tabCornerRadius = 6; tabGap = 3; tabPadding = 8; tabEdgeMargin = 3
             }
         hover = None; captured = None; lorder = ids; zorder = ids; size = Sz(width, 25); slide = None
-        alignment = alignment; direction = TabUp; transparent = true; onlyIcons = false
-        leading = 0; leadingColor = black; showNewTab = true; newTabState = (false, false)
+        alignment = alignment; direction = TabUp; transparent = true; onlyIcons = false; closeButton = CloseAlways
+        leading = 0; showNewTab = true; newTabState = (false, false)
     }
 
 let tabTests() =
@@ -38,6 +39,97 @@ let tabTests() =
     check "right aligned tabs leave room for the caption buttons" <| fun () ->
         let strip = strip 2 1000 TabRight
         (strip.tabLocation 2).x + strip.tabSize.width <= 1000 - 60
+
+/// One red tab with a blue border.
+let coloredTab borderWidth radius color : TabStripSprite<int> =
+    let strip = strip 1 400 TabLeft
+    let info = {
+        TabDisplayInfo.text = "Title"; textFont = SystemFonts.MenuFont; icon = SystemIcons.Application
+        bgColor = None; color = color
+        }
+    { strip with
+        tabs = Map2(List2([1, info]))
+        appearance =
+            { strip.appearance with
+                tabActiveBgColor = Color.Red; tabBorderColor = Color.Blue
+                tabBorderWidth = borderWidth; tabCornerRadius = radius } }
+
+let drawingTests() =
+    let blue, red = Color.Blue.ToArgb(), Color.Red.ToArgb()
+    let pixels (strip:TabStripSprite<int>) f =
+        use img = strip.renderTab 1
+        f img.bitmap
+    for width in [0; 1; 2; 3] do
+        for radius in [0; 6; 30] do
+            check (sprintf "border of %d px, radius %d, is sharp on all four sides" width radius) <| fun () ->
+                pixels (coloredTab width radius None) <| fun bmp ->
+                    let midX, midY = bmp.Width / 2, bmp.Height / 2
+                    // from each side inwards: the border, then at once the background
+                    let sides = [
+                        fun i -> bmp.GetPixel(midX, i)
+                        fun i -> bmp.GetPixel(midX, bmp.Height - 1 - i)
+                        fun i -> bmp.GetPixel(i, midY)
+                        fun i -> bmp.GetPixel(bmp.Width - 1 - i, midY)
+                        ]
+                    // a radius of half the height leaves the left and right side round
+                    let sides = if radius = 30 then List.take 2 sides else sides
+                    sides |> List.forall (fun side ->
+                        List.init (width + 1) (fun i -> (side i).ToArgb()) = List.replicate width blue @ [red])
+    check "an enormous border does not fill the tab" <| fun () ->
+        pixels (coloredTab 500 6 None) <| fun bmp -> bmp.GetPixel(bmp.Width - 1 - bmp.Height / 4 - 1, bmp.Height / 2).ToArgb() = red
+    check "a tab takes the color given by the user" <| fun () ->
+        pixels (coloredTab 0 0 (Some Color.Green)) <| fun bmp -> bmp.GetPixel(2, 2).ToArgb() = Color.Green.ToArgb()
+    check "text on a color is readable" <| fun () ->
+        TabColors.textOn Color.Yellow = Color.Black && TabColors.textOn Color.Navy = Color.White
+    let hasCloseButton mode hover =
+        let strip = { coloredTab 1 6 None with closeButton = mode; hover = hover }
+        let edge = strip.tabSize.width - 8 - 5
+        strip.tryHit(Pt(edge, 13)) = Some(1, TabClose)
+    let hover = Some(1, TabBackground)
+    check "close button: always, on hover, never" <| fun () ->
+        [for mode in [CloseAlways; CloseOnHover; CloseNever] do
+            yield hasCloseButton mode None
+            yield hasCloseButton mode hover] = [true; true; false; true; false; false]
+    for gap in [0; 10; 50] do
+        check (sprintf "40 tabs with a gap of %d stay inside the strip" gap) <| fun () ->
+            let strip = strip 40 1000 TabLeft
+            let strip = { strip with appearance = { strip.appearance with tabGap = gap } }
+            strip.tabSize.width > 0 && (strip.tabLocation 40).x + strip.tabSize.width <= 1000
+
+let titleBarTests() =
+    let look = (strip 1 400 TabLeft).appearance
+    let layout maximized look = StripLayout.inTitleBar (Rect(Pt(100, 50), Sz(1000, 30))) maximized look
+    /// Of the first tab, in the title bar: left, top, height; and the space right of the strip.
+    let tab maximized look =
+        let bounds, leading = layout maximized look
+        bounds.x + leading - 100, bounds.y + 1 - 50, bounds.height - 2, 1100 - bounds.x - bounds.width
+    for maximized in [true; false] do
+        let name text = sprintf "title bar, %s: %s" (if maximized then "maximized" else "normal") text
+        check (name "the margin is kept on the left, above and on the right") <| fun () ->
+            [0; 3; 10] |> List.forall (fun margin ->
+                let left, top, _, right = tab maximized { look with tabEdgeMargin = margin }
+                (left, top, right) = (margin, margin, max margin 4))
+        check (name "the height is the one asked, up to the title bar's") <| fun () ->
+            [10; 20; 25; 100] |> List.map (fun height ->
+                let _, _, tabHeight, _ = tab maximized { look with tabHeight = height }
+                tabHeight) = [8; 18; 23; 26]
+        check (name "the indent adds to the margin on both sides") <| fun () ->
+            let left, _, _, right = tab maximized { look with tabIndentNormal = 40 }
+            (left, right) = (43, 44)
+        check (name "huge or negative sizes leave usable tabs inside the title bar") <| fun () ->
+            [for size in [-5; 0; 1; 1000] do
+                for look in [
+                    { look with tabHeight = size }; { look with tabEdgeMargin = size }; { look with tabIndentNormal = size }
+                    { look with tabHeight = size; tabEdgeMargin = size; tabIndentNormal = size }] do
+                    let bounds, leading = layout maximized look
+                    yield bounds.height >= 3 && bounds.width - leading >= 400 && leading >= 0
+                        && bounds.x >= 100 && bounds.x + bounds.width <= 1100 && bounds.y >= 49 && bounds.y + bounds.height <= 80]
+            |> List.forall id
+    check "window edge: huge indents leave half of the width to the tabs" <| fun () ->
+        let decorator = {
+            windowBounds = Rect(Pt(100, 500), Sz(1000, 400)); monitorBounds = List2([Rect(Pt(0, 0), Sz(1920, 1080))])
+            decoratorHeight = 25; decoratorHeightOffset = 1; decoratorIndentFlipped = 1000; decoratorIndentNormal = 1000; decoratorEdgeMargin = 3 }
+        decorator.bounds.width = 500 && decorator.insideBounds.width = 500
 
 let monitorTests() =
     let monitor x y width height =
@@ -111,6 +203,8 @@ let settingsTests() =
 [<EntryPoint; STAThread>]
 let main _ =
     tabTests()
+    drawingTests()
+    titleBarTests()
     monitorTests()
     resolverTests()
     processTests()

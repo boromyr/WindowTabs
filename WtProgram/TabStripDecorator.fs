@@ -8,7 +8,7 @@ open Bemo.Win32.Forms
 /// Applies the caption/title bar changes of windows entering or leaving a group off the UI thread
 /// (they wait for the window to repaint its frame). Only the latest wish per window counts and
 /// the changes run one at a time, so a window that leaves and joins a group again ends up right.
-module private WindowFrameChanges =
+module WindowFrameChanges =
     let private wanted = System.Collections.Concurrent.ConcurrentDictionary<IntPtr, bool>()
     let private gate = obj()
     let apply (hwnd:IntPtr) (inGroup:bool) =
@@ -17,9 +17,25 @@ module private WindowFrameChanges =
             lock gate <| fun() ->
                 match wanted.TryRemove(hwnd) with
                 | true, inGroup ->
-                    Win32Helper.SetCaptionHidden(hwnd, inGroup)
-                    if not inGroup then Win32Helper.SetMaximizedTitleBarExtended(hwnd, false)
+                    if inGroup then Win32Helper.SetCaptionHidden(hwnd, true)
+                    else Win32Helper.RestoreTitleBar(hwnd)
                 | _ -> ()
+
+    /// At startup: puts right the windows left without title bar by a run that was killed or crashed.
+    /// Those that join a group again right after keep the title bar hidden, as the latest wish counts.
+    let restoreLeftovers() =
+        Win32Helper.GetWindowsWithChangedTitleBar() |> Array.iter (fun hwnd -> apply hwnd false)
+
+    /// Before the program ends: the changes above run in the background, and would be lost with it.
+    /// A window that does not answer must not keep the program open; the next start puts it right.
+    let restoreAllAndWait() =
+        let restore = System.Threading.Tasks.Task.Run(fun () ->
+            lock gate <| fun() ->
+                wanted.Clear()
+                Win32Helper.GetWindowsWithChangedTitleBar()
+                |> Array.filter (WinUserApi.IsHungAppWindow >> not)
+                |> Array.iter Win32Helper.RestoreTitleBar)
+        restore.Wait(5000) |> ignore
 
 type TabStripDecorator(group:WindowGroup) as this =
     let os = OS()
@@ -27,9 +43,6 @@ type TabStripDecorator(group:WindowGroup) as this =
     let isDraggingCell = Cell.create(false)
     let dragInfoCell = Cell.create(None)
     let dragPtCell = Cell.create(Pt.empty)
-    let mutable lastCaptionColor : Color option = None
-    let mutable lastCaptionRead : (IntPtr * Rectangle * bool * bool) option = None
-    let mutable captionColorRetry : IDisposable option = None
     let mutable placementRetry : IDisposable option = None
     let mutable placementPending = false
     let dropTarget = Cell.create(None)
@@ -99,17 +112,26 @@ type TabStripDecorator(group:WindowGroup) as this =
         group.onSettingChanged "showNewTabButton" <| fun value ->
             this.invokeAsync <| fun() -> this.ts.showNewTabButton <- value.cast<bool>()
 
+        this.ts.closeButton <- CloseButtonMode.parse(Services.settings.getValue("closeButton").cast<string>())
+        group.onSettingChanged "closeButton" <| fun value ->
+            this.invokeAsync <| fun() -> this.ts.closeButton <- CloseButtonMode.parse(value.cast<string>())
+
+        this.ts.boldActiveTab <- Services.settings.getValue("boldActiveTab").cast<bool>()
+        group.onSettingChanged "boldActiveTab" <| fun value ->
+            this.invokeAsync <| fun() -> this.ts.boldActiveTab <- value.cast<bool>()
+
+        // the height, the indents and the margin change where the tabs are
+        group.onSettingChanged "tabAppearance" <| fun _ -> this.updateTsPlacementSoon()
+
         group.onSettingChanged "tabsInTitleBar" <| fun _ ->
             this.invokeAsync <| fun() ->
-                this.updateHiddenCaptions()
-                if this.tabsInTitleBar.not then
-                    group.windows.items.iter <| fun hwnd -> Win32Helper.SetMaximizedTitleBarExtended(hwnd, false)
+                let inTitleBar = this.tabsInTitleBar
+                // like in added: waiting for the windows must not block the group
+                group.windows.items.iter <| fun hwnd -> WindowFrameChanges.apply hwnd inTitleBar
                 this.updateTsPlacement()
 
         group.exited.Add <| fun() ->
-            group.windows.items.iter <| fun hwnd ->
-                Win32Helper.SetCaptionHidden(hwnd, false)
-                Win32Helper.SetMaximizedTitleBarExtended(hwnd, false)
+            group.windows.items.iter <| fun hwnd -> WindowFrameChanges.apply hwnd false
             Services.dragDrop.unregisterTarget(this.ts.hwnd)
 
     member private this.tabSlide =
@@ -173,59 +195,17 @@ type TabStripDecorator(group:WindowGroup) as this =
 
     member private this.tabsInTitleBar = Services.settings.getValue("tabsInTitleBar").cast<bool>()
 
-    /// The color of the window's title bar, read from the screen just left of its caption
-    /// buttons (the tabs leave that spot uncovered). While another window covers that spot,
-    /// it is the last color read, or the default title bar color, and it is read again once the
-    /// spot shows. Reading the screen waits for DWM (tens of ms): the color is read again only
-    /// once the window, its title bar or its active state changes.
-    member private this.captionColor (hwnd:IntPtr) (titleBar:Rectangle) =
-        let pt = Point(titleBar.Right - Dpi.px 2, titleBar.Y + titleBar.Height / 2)
-        let read = Some(hwnd, titleBar, WinUserApi.GetForegroundWindow() = hwnd, FluentTheme.IsSystemLightTheme())
-        if read = lastCaptionRead && lastCaptionColor.IsSome then lastCaptionColor.Value
-        elif Win32Helper.GetTopLevelWindowFromPoint(pt) = hwnd then
-            let color = Win32Helper.GetScreenPixel(pt)
-            lastCaptionColor <- Some(color)
-            lastCaptionRead <- read
-            color
-        else
-            let rec retryWhenShown() =
-                captionColorRetry <- Some(ThreadHelper.cancelablePostBack 1000 <| fun() ->
-                    this.invokeAsync <| fun() ->
-                        // only place the tabs again (and read the color) once the spot shows
-                        if Win32Helper.GetTopLevelWindowFromPoint(pt) = hwnd || group.zorder.value.tryHead <> Some(hwnd) then
-                            captionColorRetry <- None
-                            this.updateTsPlacement()
-                        else retryWhenShown())
-            if captionColorRetry.IsNone then retryWhenShown()
-            match lastCaptionColor with
-            | Some(color) -> color
-            | None -> if FluentTheme.IsSystemLightTheme() then Color.FromArgb(0xF3, 0xF3, 0xF3) else Color.FromArgb(0x20, 0x20, 0x20)
-
-    // The part of the top window's title bar left of its caption buttons, for windows
-    // that have a standard (DWM-drawn) title bar, with the space to leave left of the tabs.
+    // The place of the tabs in the top window's title bar, for windows that have a standard
+    // (DWM-drawn) one, with the space to leave left of the tabs.
     member private this.titleBarBounds =
         if this.tabsInTitleBar && group.bounds.value.IsSome then
             group.zorder.value.tryHead.bind <| fun hwnd ->
-                let mutable bounds = Rectangle.Empty
-                if Win32Helper.TryGetTitleBarBounds(hwnd, &bounds) then
-                    let margin, top, right = Dpi.px 3, Dpi.px 2, Dpi.px 4
-                    // The window's own icon is drawn even when asked not to, so the tabs must cover it.
-                    // A bordered window's icon starts past the margin; a maximized one has no border and
-                    // its icon starts at the screen edge, so there the margin is painted over instead.
-                    // A maximized window's title bar starts at the screen edge, so the tabs keep some
-                    // padding from the screen's left edge.
-                    let left, leading, top =
-                        // the padding from the screen's left edge matches the one from its top
-                        if WinUserApi.IsZoomed(hwnd) then 0, Some(Dpi.px 3, this.captionColor hwnd bounds), top
-                        else margin, None, top
-                    let rect = Rect(Pt(bounds.X + left, bounds.Y + top), Sz(bounds.Width - left - right, bounds.Height - top))
-                    if rect.size.width > 0 && rect.size.height > 0 then Some(rect, leading) else None
+                let mutable bar = Rectangle.Empty
+                if Win32Helper.TryGetTitleBarBounds(hwnd, &bar) && bar.Width > 0 && bar.Height > 0 then
+                    let bar = Rect(Pt(bar.X, bar.Y), Sz(bar.Width, bar.Height))
+                    Some(StripLayout.inTitleBar bar (WinUserApi.IsZoomed(hwnd)) group.tabAppearance)
                 else None
         else None
-
-    member private this.updateHiddenCaptions() =
-        let hide = this.tabsInTitleBar
-        group.windows.items.iter <| fun hwnd -> Win32Helper.SetCaptionHidden(hwnd, hide)
 
     member this.placement =
         match this.titleBarBounds with
@@ -234,8 +214,7 @@ type TabStripDecorator(group:WindowGroup) as this =
                 showInside = false
                 inTitleBar = true
                 bounds = bounds
-                leading = leading |> Option.map fst |> Option.defaultValue 0
-                leadingColor = leading |> Option.map snd |> Option.defaultValue Color.Transparent
+                leading = leading
             }
         | None -> this.windowEdgePlacement
 
@@ -247,13 +226,13 @@ type TabStripDecorator(group:WindowGroup) as this =
             decoratorHeightOffset = group.tabAppearance.tabHeightOffset
             decoratorIndentFlipped = group.tabAppearance.tabIndentFlipped
             decoratorIndentNormal = group.tabAppearance.tabIndentNormal
+            decoratorEdgeMargin = group.tabAppearance.tabEdgeMargin
         }
         {
             showInside = decorator.shouldShowInside
             inTitleBar = false
             bounds = decorator.bounds
             leading = 0
-            leadingColor = Color.Transparent
         }
 
     member this.beginRename(hwnd) =
@@ -378,6 +357,29 @@ type TabStripDecorator(group:WindowGroup) as this =
                 flags = List2()
             })
 
+        let tabColorItem =
+            let current = group.tabColor hwnd
+            let colorItem (name, rgb) =
+                let color = Color.FromRGB(rgb)
+                CmiRegular({
+                    text = FluentUI.text name
+                    image = Some(TabColors.swatch color (current = Some color))
+                    flags = List2()
+                    click = fun() -> group.setTabColor(hwnd, Some color)
+                })
+            let noneItem =
+                CmiRegular({
+                    text = FluentUI.text "ColorNone"
+                    image = None
+                    flags = checked(current.IsNone)
+                    click = fun() -> group.setTabColor(hwnd, None)
+                })
+            CmiPopUp({
+                text = FluentUI.text "MenuTabColor"
+                image = None
+                items = List2([noneItem; CmiSeparator]).appendList(List2(TabColors.palette).map(colorItem))
+            })
+
         let removeTabsItem =
             CmiRegular({
                 text = String.Format(FluentUI.text "MenuRemoveTabs", exeName)
@@ -465,6 +467,7 @@ type TabStripDecorator(group:WindowGroup) as this =
             Some(combineIconsInTaskbar)
             Some(renameTabItem)
             (if group.isRenamed(hwnd) then Some(restoreTabNameItem) else None)
+            Some(tabColorItem)
             Some(CmiSeparator)
             Some(closeTabItem)
             Some(closeOtherTabsItem)

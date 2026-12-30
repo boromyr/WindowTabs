@@ -10,6 +10,8 @@ and TabInfo = {
     iconBig: Icon
     preview: unit -> Img
     isRenamed: bool
+    /// Color the user gave to this tab
+    color: Color option
 }
 
 and TabDragInfo = {
@@ -23,9 +25,8 @@ and TabStripPlacment = {
     // drawn over the window's own title bar
     inTitleBar: bool
     bounds: Rect
-    // space left of the first tab, painted in this color to hide what is underneath
+    // space left of the first tab
     leading: int
-    leadingColor: Color
     }
 
 and TabPart =
@@ -61,6 +62,14 @@ and TabAppearanceInfo = {
     tabHeightOffset : int
     tabIndentFlipped : int
     tabIndentNormal : int
+    tabBorderWidth : int
+    tabCornerRadius : int
+    /// space between two tabs
+    tabGap : int
+    /// space between the edge of a tab and its icon or close button
+    tabPadding : int
+    /// space between the tabs and the edges of the window
+    tabEdgeMargin : int
     } with
     // sizes are stored in 96-DPI units; this converts them to physical pixels
     member this.scaled =
@@ -69,4 +78,21 @@ and TabAppearanceInfo = {
             tabMaxWidth = Dpi.px this.tabMaxWidth
             tabHeightOffset = Dpi.px this.tabHeightOffset
             tabIndentFlipped = Dpi.px this.tabIndentFlipped
-            tabIndentNormal = Dpi.px this.tabIndentNormal }
+            tabIndentNormal = Dpi.px this.tabIndentNormal
+            tabBorderWidth = Dpi.px this.tabBorderWidth
+            tabCornerRadius = Dpi.px this.tabCornerRadius
+            tabGap = Dpi.px this.tabGap
+            tabPadding = Dpi.px this.tabPadding
+            tabEdgeMargin = Dpi.px this.tabEdgeMargin }
+
+/// When the tabs show their close button
+type CloseButtonMode =
+    | CloseAlways
+    | CloseOnHover
+    | CloseNever
+    with
+    static member parse text =
+        match text with
+        | "Hover" -> CloseOnHover
+        | "Never" -> CloseNever
+        | _ -> CloseAlways

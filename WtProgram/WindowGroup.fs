@@ -194,6 +194,12 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
 
     member this.isRenamed hwnd = Services.program.getWindowNameOverride(hwnd).IsSome
 
+    member this.tabColor hwnd : Color option = Services.program.getWindowTabColor(hwnd)
+
+    member this.setTabColor(hwnd, color) =
+        Services.program.setWindowTabColor(hwnd, color)
+        this.setTabInfo(hwnd)
+
     member private this.getLastName (text: string) = 
         let separators = [| '\\'; '/' |]
         let parts = text.Split(separators, System.StringSplitOptions.RemoveEmptyEntries)
@@ -213,6 +219,7 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
         {
             text = text
             isRenamed = isRenamed
+            color = this.tabColor hwnd
             iconSmall = iconSmall
             iconBig = iconBig
             preview = fun() ->
@@ -498,6 +505,7 @@ type WindowGroup(enableSuperBar:bool, plugins:List2<IPlugin>) as this =
             // wait), and fill in its own icon right after: the tab is never drawn empty first.
             let window = this.os.windowFromHwnd(hwnd)
             this.ts.setTabInfo(Tab(hwnd), { text = this.hwndText hwnd; isRenamed = this.isRenamed hwnd
+                                            color = this.tabColor hwnd
                                             iconSmall = window.classIcon IconTypeCodes.ICON_SMALL
                                             iconBig = window.classIcon IconTypeCodes.ICON_BIG
                                             preview = fun() -> Img(Sz(1, 1)) })

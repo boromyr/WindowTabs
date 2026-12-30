@@ -190,10 +190,10 @@
     <value>Atenuar pestañas en ventanas inactivas</value>
   </data>
   <data name="Indent Flipped" xml:space="preserve">
-    <value>Sangría invertida</value>
+    <value>Sangría (pestañas dentro de la ventana)</value>
   </data>
   <data name="Indent Normal" xml:space="preserve">
-    <value>Sangría normal</value>
+    <value>Sangría (pestañas sobre la ventana o en la barra de título)</value>
   </data>
   <data name="isTabbingEnabledForAllProcessesByDefault" xml:space="preserve">
     <value>Activar pestañas para todos los programas de forma predeterminada</value>
@@ -461,5 +461,77 @@
   </data>
   <data name="AboutNotices" xml:space="preserve">
     <value>Avisos de terceros</value>
+  </data>
+  <data name="TabGap" xml:space="preserve">
+    <value>Espacio entre pestañas</value>
+  </data>
+  <data name="TabPadding" xml:space="preserve">
+    <value>Margen interior</value>
+  </data>
+  <data name="SectionBorder" xml:space="preserve">
+    <value>Borde</value>
+  </data>
+  <data name="BorderWidth" xml:space="preserve">
+    <value>Grosor (0 = ninguno)</value>
+  </data>
+  <data name="CornerRadius" xml:space="preserve">
+    <value>Radio de las esquinas</value>
+  </data>
+  <data name="boldActiveTab" xml:space="preserve">
+    <value>Título en negrita en la pestaña activa</value>
+  </data>
+  <data name="closeButton" xml:space="preserve">
+    <value>Botón de cierre en las pestañas</value>
+  </data>
+  <data name="CloseButtonAlways" xml:space="preserve">
+    <value>Siempre</value>
+  </data>
+  <data name="CloseButtonHover" xml:space="preserve">
+    <value>Al pasar</value>
+  </data>
+  <data name="CloseButtonNever" xml:space="preserve">
+    <value>Nunca</value>
+  </data>
+  <data name="MenuTabColor" xml:space="preserve">
+    <value>Color de la pestaña</value>
+  </data>
+  <data name="ColorNone" xml:space="preserve">
+    <value>Ninguno</value>
+  </data>
+  <data name="ColorRed" xml:space="preserve">
+    <value>Rojo</value>
+  </data>
+  <data name="ColorOrange" xml:space="preserve">
+    <value>Naranja</value>
+  </data>
+  <data name="ColorYellow" xml:space="preserve">
+    <value>Amarillo</value>
+  </data>
+  <data name="ColorGreen" xml:space="preserve">
+    <value>Verde</value>
+  </data>
+  <data name="ColorBlue" xml:space="preserve">
+    <value>Azul</value>
+  </data>
+  <data name="ColorPurple" xml:space="preserve">
+    <value>Morado</value>
+  </data>
+  <data name="ColorPink" xml:space="preserve">
+    <value>Rosa</value>
+  </data>
+  <data name="ColorGray" xml:space="preserve">
+    <value>Gris</value>
+  </data>
+  <data name="TabEdgeMargin" xml:space="preserve">
+    <value>Margen desde los bordes de la ventana</value>
+  </data>
+  <data name="TabEdgeMargin_Description" xml:space="preserve">
+    <value>También encima de las pestañas cuando están en la barra de título</value>
+  </data>
+  <data name="Height_Description" xml:space="preserve">
+    <value>En la barra de título, las pestañas no superan la altura de la barra</value>
+  </data>
+  <data name="Indent Flipped_Description" xml:space="preserve">
+    <value>Se usa cuando no hay espacio sobre la ventana, por ejemplo si está maximizada</value>
   </data>
 </root>

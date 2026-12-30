@@ -107,7 +107,12 @@ type Settings(isStandAlone) as this =
             tabFlashBgColor = Color.FromRGB(0xFFBBBB)
             tabHeightOffset = 1
             tabIndentFlipped = 80
-            tabIndentNormal = 3 
+            tabIndentNormal = 0
+            tabBorderWidth = 1
+            tabCornerRadius = 6
+            tabGap = 3
+            tabPadding = 8
+            tabEdgeMargin = 3
         }
  
     member this.darkModeTabAppearance =
@@ -125,6 +130,11 @@ type Settings(isStandAlone) as this =
             tabHeightOffset = -1
             tabIndentFlipped = -1
             tabIndentNormal = -1
+            tabBorderWidth = -1
+            tabCornerRadius = -1
+            tabGap = -1
+            tabPadding = -1
+            tabEdgeMargin = -1
         }
 
     member this.darkModeBlueTabAppearance =
@@ -142,6 +152,11 @@ type Settings(isStandAlone) as this =
             tabHeightOffset = -1
             tabIndentFlipped = -1
             tabIndentNormal = -1
+            tabBorderWidth = -1
+            tabCornerRadius = -1
+            tabGap = -1
+            tabPadding = -1
+            tabEdgeMargin = -1
         }
 
     member this.update f = this.settings <- f(this.settings)
@@ -166,6 +181,8 @@ type Settings(isStandAlone) as this =
             enableShiftScroll = settingsJson.getBool("enableShiftScroll").def(true)
             tabsInTitleBar = settingsJson.getBool("tabsInTitleBar").def(true)
             showNewTabButton = settingsJson.getBool("showNewTabButton").def(true)
+            closeButton = settingsJson.getString("closeButton").def("Always")
+            boldActiveTab = settingsJson.getBool("boldActiveTab").def(false)
             version = settingsJson.getString("version").def(String.Empty)
             alignment = settingsJson.getString("alignment").def("Center")
             language = settingsJson.getString("language").def("auto")
@@ -222,6 +239,8 @@ type Settings(isStandAlone) as this =
             settingsJson.setBool("enableShiftScroll", settings.enableShiftScroll)
             settingsJson.setBool("tabsInTitleBar", settings.tabsInTitleBar)
             settingsJson.setBool("showNewTabButton", settings.showNewTabButton)
+            settingsJson.setString("closeButton", settings.closeButton)
+            settingsJson.setBool("boldActiveTab", settings.boldActiveTab)
             settingsJson.setStringArray("includedPaths", settings.includedPaths.items)
             settingsJson.setStringArray("excludedPaths", settings.excludedPaths.items)
             settingsJson.setStringArray("autoGroupingPaths", settings.autoGroupingPaths.items)

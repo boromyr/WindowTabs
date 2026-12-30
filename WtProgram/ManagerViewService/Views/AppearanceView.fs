@@ -17,24 +17,33 @@ type AppearanceProperty = {
 
 and AppearancePropertyType =
     | HotKeyProperty
-    | IntProperty
+    // smallest and largest value
+    | IntProperty of int * int
     | ColorProperty
 
 type AppearanceView() as this =
     let colorConfig key displayText =
         { displayText=displayText; key=key; propertyType=ColorProperty }
 
-    let intConfig key displayText =
-        { displayText=displayText; key=key; propertyType=IntProperty }
+    let intConfig key displayText range =
+        { displayText=displayText; key=key; propertyType=IntProperty range }
 
     let resources = new ResourceManager("Properties.Resources", Assembly.GetExecutingAssembly());
 
     // tabOverlap is left out: rounded tabs sit side by side, so it no longer has any effect
     let sizeProperties = List2([
-        intConfig "tabHeight" "Height"
-        intConfig "tabMaxWidth" "Max Width"
-        intConfig "tabIndentNormal" "Indent Normal"
-        intConfig "tabIndentFlipped" "Indent Flipped"
+        intConfig "tabHeight" "Height" (1, 200)
+        intConfig "tabMaxWidth" "Max Width" (1, 1000)
+        intConfig "tabEdgeMargin" "TabEdgeMargin" (0, 50)
+        intConfig "tabIndentNormal" "Indent Normal" (0, 1000)
+        intConfig "tabIndentFlipped" "Indent Flipped" (0, 1000)
+        intConfig "tabGap" "TabGap" (0, 50)
+        intConfig "tabPadding" "TabPadding" (0, 50)
+        ])
+
+    let borderProperties = List2([
+        intConfig "tabBorderWidth" "BorderWidth" (0, 10)
+        intConfig "tabCornerRadius" "CornerRadius" (0, 30)
         ])
 
     let colorProperties = List2([
@@ -46,25 +55,30 @@ type AppearanceView() as this =
         colorConfig "tabBorderColor" "Border"
         ])
 
-    let properties = sizeProperties.appendList(colorProperties)
+    let properties = sizeProperties.appendList(borderProperties).appendList(colorProperties)
 
     let editors = properties.fold (Map2()) <| fun editors prop ->
         let editor =
             match prop.propertyType with
             | ColorProperty -> ColorEditor() :> IPropEditor
-            | IntProperty -> IntEditor() :> IPropEditor
+            | IntProperty(minimum, maximum) -> IntEditor(minimum, maximum) :> IPropEditor
             | HotKeyProperty -> HotKeyEditor() :> IPropEditor
         editors.add prop.key editor
 
     let card prop =
         let editor = editors.find prop.key
-        FluentUI.settingCard (resources.GetString(prop.displayText)) None editor.control
+        // where a size has limits that are not plain to see, a text tells them
+        let description = Option.ofObj (resources.GetString(prop.displayText + "_Description"))
+        FluentUI.settingCard (resources.GetString(prop.displayText)) description editor.control
 
     let setEditorValues appearance =
         properties.iter <| fun prop ->
             let editor = editors.find prop.key
             try
-                editor.value <- Serialize.readField appearance prop.key
+                match Serialize.readField appearance prop.key with
+                // the color presets have -1 for the sizes: leave those as they are
+                | :? int as size when size < 0 -> ()
+                | value -> editor.value <- value
             with | _ ->()
 
     let appearance = Services.program.tabAppearanceInfo
@@ -84,6 +98,8 @@ type AppearanceView() as this =
         FluentUI.page (resources.GetString("Appearance")) [
             yield FluentUI.sectionHeader (FluentUI.text "SectionSize")
             yield! sizeProperties.list |> List.map card
+            yield FluentUI.sectionHeader (FluentUI.text "SectionBorder")
+            yield! borderProperties.list |> List.map card
             yield FluentUI.sectionHeader (FluentUI.text "SectionColors")
             yield! colorProperties.list |> List.map card
             yield FluentUI.sectionHeader (FluentUI.text "SectionPresets")

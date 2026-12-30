@@ -102,7 +102,7 @@ type Desktop(notify:IDesktopNotification) as this =
 
     member private this.windowOffset = 
         let tabAppearance = Services.program.tabAppearanceInfo.scaled
-        Pt(-tabAppearance.tabIndentNormal, tabAppearance.tabHeight - (tabAppearance.tabHeightOffset + 1))
+        Pt(-(tabAppearance.tabIndentNormal + tabAppearance.tabEdgeMargin), tabAppearance.tabHeight - (tabAppearance.tabHeightOffset + 1))
           
     member this.findGroupContainingHwnd hwnd : IGroup option =  
         this.cast<IDesktop>().groups.tryFind(fun g -> g.windows.contains((=)hwnd))

@@ -41,6 +41,9 @@ type SettingsRec = {
     enableShiftScroll: bool
     tabsInTitleBar: bool
     showNewTabButton: bool
+    /// Always, Hover or Never.
+    closeButton: string
+    boldActiveTab: bool
     alignment: string
     language: string
     dragToGroupKey: string
@@ -98,6 +101,9 @@ type IProgram =
     abstract member shutdown : unit -> unit
     abstract member setWindowNameOverride : (IntPtr * Option<string>) -> unit
     abstract member getWindowNameOverride : IntPtr -> Option<string>
+    /// Color the user gave to a window's tab; kept until the window closes.
+    abstract member setWindowTabColor : (IntPtr * Option<System.Drawing.Color>) -> unit
+    abstract member getWindowTabColor : IntPtr -> Option<System.Drawing.Color>
     abstract member appWindows : List2<IntPtr>
     abstract member getAutoGroupingEnabled : string -> bool
     abstract member setAutoGroupingEnabled : string -> bool -> unit

@@ -31,12 +31,16 @@ module Win32Menu =
         let handlers = ref (Map2())
         
         let menus = ref (Set2())
+
+        // a menu does not free the bitmaps of its items
+        let bitmaps = System.Collections.Generic.List<IntPtr>()
         
         let rec createMenu (items:List2<_>) =
             let hMenu = WinUserApi.CreatePopupMenu()
             let addImage id (image:Option<Img>) =
                 image.iter <| fun image ->
                     let hBitmap = image.resize(Sz(16,16)).hbitmap
+                    bitmaps.Add(hBitmap)
                     WinUserApi.SetMenuItemBitmaps(hMenu, id, 1, hBitmap, hBitmap).ignore                  
             menus := menus.Value.add hMenu
             items.iter <| fun item ->
@@ -65,3 +69,4 @@ module Win32Menu =
             | None -> ()
         menus.Value.items.iter <| fun hMenu ->
             WinUserApi.DestroyMenu(hMenu).ignore
+        bitmaps |> Seq.iter (fun hBitmap -> WinGdiApi.DeleteObject(hBitmap).ignore)

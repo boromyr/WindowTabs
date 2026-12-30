@@ -50,6 +50,7 @@ type Program() as this =
     // KiCad hides its other windows for over a second while it opens a footprint or symbol editor
     let hiddenGraceMs = 2000
     let windowNameOverride = Cell.create(Map2())
+    let windowTabColor = Cell.create(Map2())
     let launcher = Launcher()
    
     // Also writes the settings file on the first run: some defaults differ once there is one.
@@ -132,6 +133,8 @@ type Program() as this =
                 isSubscribed.map(fun s -> s.remove hwnd)
         windowNameOverride.value.items.iter <| fun (hwnd, _) ->
             if isClosed hwnd then windowNameOverride.map(fun names -> names.remove hwnd)
+        windowTabColor.value.items.iter <| fun (hwnd, _) ->
+            if isClosed hwnd then windowTabColor.map(fun colors -> colors.remove hwnd)
 
     member this.ensureWindowIsSubscribed(window:Window) =
         let hwnd = window.hwnd
@@ -270,6 +273,12 @@ type Program() as this =
         member x.getWindowNameOverride(hwnd) =
             windowNameOverride.value.tryFind(hwnd).bind(id)
 
+        member x.setWindowTabColor((hwnd, color)) =
+            windowTabColor.set(windowTabColor.value.add hwnd color)
+
+        member x.getWindowTabColor(hwnd) =
+            windowTabColor.value.tryFind(hwnd).bind(id)
+
         member x.appWindows = 
             os.windowsInZorder.where(this.isAppWindow).map(fun w -> w.hwnd)
 
@@ -331,12 +340,14 @@ type Program() as this =
         Services.register(this :> IProgram)
         Services.register(FilterService() :> IFilterService)
         Services.register(ManagerViewService() :> IManagerView)
+        WindowFrameChanges.restoreLeftovers()
         Services.program.refresh()
 
         plugins.iter <| fun p -> p.init()
 
         Application.Run()
 
+        WindowFrameChanges.restoreAllAndWait()
         plugins.iter <| fun p ->
             match p with
             | :? IDisposable as d -> d.Dispose()

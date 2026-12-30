@@ -1,11 +1,55 @@
-<img src="WtProgram/Resources/Bemo.ico" width="60" height="60" alt="icon" align="left"/>
+<div align="center">
+
+<img src="WtProgram/Resources/Bemo.ico" width="72" height="72" alt="WindowTabs icon"/>
 
 # WindowTabs
-<img width="988" height="108" alt="image" src="https://github.com/user-attachments/assets/95da774a-4c4a-479e-a4b3-80fef1e279f5" />
 
-Browser-style tabbed window management for the Windows desktop. Group any windows into tabs, drag windows onto each other, switch with Ctrl+1…9.
+**Browser-style tabs for every window on your Windows desktop.**
 
-Languages: English, Italiano, Español, Français, Deutsch, 日本語 (automatic, or pick one in Settings → Behavior).
+[Download](https://github.com/boromyr/WindowTabs/releases) · [Features](#features) · [Getting started](#getting-started) · [Build](#build)
+
+<img src="docs/images/hero.png" width="900" alt="Four windows grouped into tabs, shown in the title bar"/>
+
+</div>
+
+Put windows of any program together in one group and switch between them with tabs, as in a browser. WindowTabs runs quietly in the notification area and works with the programs you already have.
+
+## Features
+
+### Tabs in the title bar, or above the window
+
+Tabs take the place of the title, so they need no extra room. Prefer them outside? Turn off **Show tabs in the window title bar** and they sit on top of the window.
+
+<img src="docs/images/placement.png" width="900" alt="The same group with tabs in the title bar and above the window"/>
+
+### A color for each tab
+
+Right-click a tab and pick a color to find it at a glance.
+
+<img src="docs/images/tab-colors.png" width="900" alt="Tabs in purple, green, blue and orange"/>
+
+### Everything in the tab menu
+
+Rename a tab, align the tabs, close the others, or choose which programs are grouped automatically.
+
+<img src="docs/images/menu.png" width="560" alt="Tab menu with the color list open"/>
+
+### Your look, your rules
+
+Height, width, margins, spacing, borders, corners and colors, with dark presets ready to use. The settings window follows the Windows 11 style.
+
+<p>
+<img src="docs/images/settings-appearance.png" width="49%" alt="Appearance settings"/>
+<img src="docs/images/settings-behavior.png" width="49%" alt="Behavior settings"/>
+</p>
+
+### And also
+
+- **Auto grouping**: new windows of a program join its group by themselves.
+- **Workspaces**: save a layout of windows and groups, and restore it later.
+- **Exclusions**: keep chosen windows out of the groups.
+- **Task switcher**: an optional Alt+Tab replacement that knows about groups.
+- **Six languages**: English, Italiano, Español, Français, Deutsch, 日本語 (automatic, or pick one in Settings → Behavior).
 
 ## Install
 
@@ -20,9 +64,20 @@ Windows 10/11, x64. The files are not code-signed, so SmartScreen may warn on fi
 
 Quick install of the runtime only: `winget install Microsoft.DotNet.DesktopRuntime.10`
 
-## Usage
+## Getting started
 
-Run `WindowTabs.exe`; it lives in the notification area. Right-click the tray icon or a tab for settings. Settings are in `%APPDATA%\WindowTabs`, or next to the exe in portable mode (a `portable.txt` or `WindowTabsSettings.txt` beside `WindowTabs.exe`).
+1. Run `WindowTabs.exe`. Its icon appears in the notification area.
+2. Right-click the icon, open the settings and, under **Programs**, tick **Tabs** for the programs you want. To include all of them, turn on **Enable tabs for all programs by default** under **Behavior**.
+3. Drag a tab onto another window's tabs to group them, or hold <kbd>Ctrl</kbd> while dragging a window by its title bar and release it over another window.
+
+| Action | How |
+|---|---|
+| Go to a tab | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>9</kbd> |
+| Next or previous tab | <kbd>Shift</kbd>+mouse wheel, or your own hot keys |
+| Group two windows | <kbd>Ctrl</kbd>+drag a window onto another (the key can be changed) |
+| Tab menu | Right-click a tab |
+
+Settings are in `%APPDATA%\WindowTabs`, or next to the exe in portable mode (a `portable.txt` or `WindowTabsSettings.txt` beside `WindowTabs.exe`).
 
 ## Build
 

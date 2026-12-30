@@ -5,6 +5,60 @@ open System.Drawing.Drawing2D
 open System.Drawing.Imaging
 open System.Windows.Forms
 
+module RoundedRect =
+    /// Outline of a rounded rectangle of the given outer size and radius, moved inwards by inset.
+    /// Draw it with PixelOffsetMode.Half: whole coordinates are then the edges of the pixels.
+    let path (size:Sz) (inset:float32) (radius:float32) =
+        let path = new GraphicsPath()
+        let w = max 0.0f (float32(size.width) - 2.0f * inset)
+        let h = max 0.0f (float32(size.height) - 2.0f * inset)
+        let d = min (2.0f * (radius - inset)) (min w h)
+        if d > 0.0f then
+            let right, bottom = inset + w - d, inset + h - d
+            do path.AddArc(inset, inset, d, d, 180.0f, 90.0f)
+            do path.AddArc(right, inset, d, d, 270.0f, 90.0f)
+            do path.AddArc(right, bottom, d, d, 0.0f, 90.0f)
+            do path.AddArc(inset, bottom, d, d, 90.0f, 90.0f)
+            do path.CloseFigure()
+        else
+            do path.AddRectangle(RectangleF(inset, inset, w, h))
+        path
+
+module TabColors =
+    /// amount 0 gives the first color, 1 the second
+    let blend (first:Color) (second:Color) amount =
+        let mix (a:byte) (b:byte) = int(Math.Round(float(a) + (float(b) - float(a)) * amount))
+        Color.FromArgb(mix first.R second.R, mix first.G second.G, mix first.B second.B)
+
+    /// black or white, whichever reads better on the given color
+    let textOn (color:Color) =
+        let luminance = 0.299 * float(color.R) + 0.587 * float(color.G) + 0.114 * float(color.B)
+        if luminance > 140.0 then Color.Black else Color.White
+
+    /// Colors offered in the tab menu, as text resource and RGB
+    let palette = [
+        "ColorRed", 0xE05252
+        "ColorOrange", 0xE8893A
+        "ColorYellow", 0xE8C93A
+        "ColorGreen", 0x4CAF6A
+        "ColorBlue", 0x3F88E0
+        "ColorPurple", 0x9562D6
+        "ColorPink", 0xE066A8
+        "ColorGray", 0x8A929C
+        ]
+
+    /// Menu picture of a color, with a tick when it is the current one
+    let swatch (color:Color) isCurrent =
+        let img = Img(Sz(16, 16))
+        use g = img.graphics
+        do g.SmoothingMode <- SmoothingMode.AntiAlias
+        use brush = new SolidBrush(color)
+        do g.FillEllipse(brush, 1, 1, 14, 14)
+        if isCurrent then
+            use pen = new Pen(textOn color, 2.0f)
+            do g.DrawLines(pen, [| Point(5, 8); Point(7, 10); Point(11, 6) |])
+        img
+
 type IconSprite = {
     icon: Icon
     size: Sz
@@ -12,7 +66,7 @@ type IconSprite = {
     interface ISprite with
         member this.image = 
             let bitmap = Img(this.size)
-            let g = bitmap.graphics
+            use g = bitmap.graphics
             try
                 // pick the icon image closest to the target size, then scale it to fit exactly
                 use sized = new Icon(this.icon, this.size.Size)
@@ -26,6 +80,8 @@ type CloseButtonSprite = {
     hover: bool
     captured: bool
     size: Sz
+    // of the cross, when the mouse is elsewhere
+    color: Color
     }
     with
     member private this.bgColor =
@@ -33,13 +89,13 @@ type CloseButtonSprite = {
         | true, true -> Some(Color.DimGray)
         | true, false -> Some(Color.DarkRed)
         | _ -> None
-    member private this.penColor = if this.bgColor.IsSome then Color.White else Color.Gray
+    member private this.penColor = if this.bgColor.IsSome then Color.White else this.color
     member private this.pen = new Pen(this.penColor, float32(Dpi.px 2))
     interface ISprite with
         member this.image = 
             let crossOffest = Dpi.px 3
             let bitmap = Img(this.size)
-            let g = bitmap.graphics
+            use g = bitmap.graphics
             use brush = new SolidBrush(this.bgColor.def(Color.FromArgb(1, 1, 1, 1)))
             use pen = this.pen
             g.FillEllipse(brush, Rect(Pt.empty, this.size).Rectangle)
@@ -59,27 +115,18 @@ type NewTabButtonSprite = {
     interface ISprite with
         member this.image =
             let img = Img(this.size)
-            let g = img.graphics
+            use g = img.graphics
             do g.SmoothingMode <- SmoothingMode.AntiAlias
             let bgColor =
                 if this.captured then this.appearance.tabActiveBgColor
                 elif this.hover then this.appearance.tabHighlightBgColor
                 // nearly transparent, so the button still gets the mouse
                 else Color.FromArgb(1, 1, 1, 1)
-            let radius = min (float32(Dpi.px 6)) (float32(this.size.height) / 2.0f)
-            use path = new GraphicsPath()
-            let w, h = float32(this.size.width) - 1.0f, float32(this.size.height) - 1.0f
-            let d = 2.0f * radius
-            if d > 0.0f && w > d && h > d then
-                do path.AddArc(0.5f, 0.5f, d, d, 180.0f, 90.0f)
-                do path.AddArc(w - d, 0.5f, d, d, 270.0f, 90.0f)
-                do path.AddArc(w - d, h - d, d, d, 0.0f, 90.0f)
-                do path.AddArc(0.5f, h - d, d, d, 90.0f, 90.0f)
-                do path.CloseFigure()
-            else
-                do path.AddRectangle(RectangleF(0.0f, 0.0f, w, h))
+            use path = RoundedRect.path this.size 0.0f (float32(this.appearance.tabCornerRadius))
+            do g.PixelOffsetMode <- PixelOffsetMode.Half
             use brush = new SolidBrush(bgColor)
             do g.FillPath(brush, path)
+            do g.PixelOffsetMode <- PixelOffsetMode.Default
             let arm = float32(min this.size.width this.size.height) * 0.22f
             let cx, cy = float32(this.size.width) / 2.0f, float32(this.size.height) / 2.0f
             use pen = new Pen(this.appearance.tabTextColor, float32(Dpi.px 1) * 1.5f)
@@ -89,10 +136,12 @@ type NewTabButtonSprite = {
         member this.children = List2()
 
 type TabDisplayInfo = {
+    // replaces every other background, e.g. while the window asks for attention
     bgColor : Color option
+    // given to the tab by the user
+    color : Color option
     text: string
     textFont: Font
-    textBrush: Brush
     icon: Icon
     }
     
@@ -103,6 +152,7 @@ type TabSprite<'id> = {
     displayInfo: TabDisplayInfo
     size: Sz
     onlyIcon: bool
+    closeButton: CloseButtonMode
     direction: TabDirection
     hover: TabPart option
     captured: TabPart option
@@ -119,44 +169,53 @@ type TabSprite<'id> = {
             CloseButtonSprite.size = this.closeButtonSize
             hover = this.hover = Some(TabClose)
             captured = this.captured = Some(TabClose)
+            color = if this.displayInfo.color.IsSome then this.textColor else Color.Gray
         } :> ISprite
+
+    member private this.isHot = this.hover.IsSome || this.captured.IsSome
+
+    member private this.showsCloseButton =
+        this.onlyIcon.not &&
+        match this.closeButton with
+        | CloseAlways -> true
+        | CloseOnHover -> this.isHot
+        | CloseNever -> false
        
     // horizontal space between the tab border and its icon / close button
-    member private this.edgeWidth = Dpi.px 8
+    member private this.edgeWidth =
+        // the icon stays inside the narrowest tabs
+        between (0, max 0 ((this.size.width - this.iconSize.width) / 2)) this.appearance.tabPadding
 
-    member private this.cornerRadius = min (float32(Dpi.px 6)) (float32(this.size.height) / 2.0f)
+    member private this.bgColor =
+        match this.displayInfo.bgColor with
+        | Some(color) -> color
+        | None ->
+            let plain =
+                if this.isTop then this.appearance.tabActiveBgColor
+                elif this.isHot then this.appearance.tabHighlightBgColor
+                else this.appearance.tabNormalBgColor
+            match this.displayInfo.color with
+            // paler on the inactive tabs, so the active one still stands out
+            | Some(color) -> TabColors.blend plain color (if this.isTop then 1.0 elif this.isHot then 0.85 else 0.7)
+            | None -> plain
 
-    member private this.bgBrush =
-        let color = 
-            match this.displayInfo.bgColor with
-            | Some(color) -> color
-            | None ->
-                let active = this.appearance.tabActiveBgColor
-                let inactive = this.appearance.tabNormalBgColor
-                let highlight = this.appearance.tabHighlightBgColor
-                if this.isTop then active
-                elif this.hover.IsSome || this.captured.IsSome then highlight
-                else inactive
-        SolidBrush(color)
+    member private this.textColor =
+        if this.displayInfo.color.IsSome then TabColors.textOn this.bgColor else this.appearance.tabTextColor
 
-    member private this.borderPen = new Pen(new SolidBrush(this.appearance.tabBorderColor), 1.0f)
-
-    member private this.borderPath =
-        let path = new GraphicsPath()
-        // inset by half a pixel so the 1px border isn't clipped at the bitmap edges
-        let left, top = 0.5f, 0.5f
-        let right = float32(this.size.width) - 0.5f
-        let bottom = float32(this.size.height) - 0.5f
-        let d = 2.0f * this.cornerRadius
-        if d > 0.0f && right - left > d && bottom - top > d then
-            do path.AddArc(left, top, d, d, 180.0f, 90.0f)
-            do path.AddArc(right - d, top, d, d, 270.0f, 90.0f)
-            do path.AddArc(right - d, bottom - d, d, d, 0.0f, 90.0f)
-            do path.AddArc(left, bottom - d, d, d, 90.0f, 90.0f)
-            do path.CloseFigure()
-        else
-            do path.AddRectangle(RectangleF(left, top, max 0.0f (right - left), max 0.0f (bottom - top)))
-        path
+    member private this.drawBackground(g:Graphics) =
+        // no more than a quarter of the tab, whatever the settings file says
+        let width = between (0, (min this.size.width this.size.height) / 4) this.appearance.tabBorderWidth
+        // the line is centered on the path: half its width inwards keeps all of it inside the tab
+        use path = RoundedRect.path this.size (float32(width) / 2.0f) (float32(this.appearance.tabCornerRadius))
+        use brush = new SolidBrush(this.bgColor)
+        do g.SmoothingMode <- SmoothingMode.AntiAlias
+        do g.PixelOffsetMode <- PixelOffsetMode.Half
+        do g.FillPath(brush, path)
+        if width > 0 then
+            use pen = new Pen(this.appearance.tabBorderColor, float32(width))
+            do g.DrawPath(pen, path)
+        // the text is drawn on the usual pixel grid
+        do g.PixelOffsetMode <- PixelOffsetMode.Default
 
     // shrink the icon on short tabs (e.g. inside a title bar) so it keeps some padding
     member private this.iconSize =
@@ -179,12 +238,10 @@ type TabSprite<'id> = {
         Pt(x, 0)
 
     member this.textSize =
-        let width = this.size.width - this.textLocation.x - this.edgeWidth - this.closeButtonSize.width
+        let closeWidth = if this.showsCloseButton then this.closeButtonSize.width else 0
+        let width = this.size.width - this.textLocation.x - this.edgeWidth - closeWidth
         let width = max 1 width
         Sz(width, this.size.height)
-
-    member this.tabTextBrush =
-        new SolidBrush(this.appearance.tabTextColor)
 
     member private this.textFormat =
         let format = new StringFormat()
@@ -207,23 +264,20 @@ type TabSprite<'id> = {
     interface ISprite with
         member this.image =
             let img = Img(this.size)
-            let g = img.graphics
-            do g.FillPath(this.bgBrush, this.borderPath)
-            do g.DrawPath(this.borderPen, this.borderPath)
+            use g = img.graphics
+            do this.drawBackground(g)
             if this.onlyIcon.not then
                 //the text can't be drawn as a separate bitmap because clearcase fonts
                 //can't be drawn by gdi+ to a transparent background, need to draw directly on the tab background
-                let text = this.displayInfo.text
-                let font = this.displayInfo.textFont
-                let brush = this.tabTextBrush
-                let format = this.textFormat
+                use brush = new SolidBrush(this.textColor)
+                use format = this.textFormat
                 let bounds = Rect(this.textLocation, this.textSize)
-                do g.DrawString(text, font, brush, bounds.Rectangle.RectangleF, format)
+                do g.DrawString(this.displayInfo.text, this.displayInfo.textFont, brush, bounds.Rectangle.RectangleF, format)
             img
-        member this.children = 
+        member this.children =
             List2([
-                Some(this.iconLocation,this.iconSprite) 
-                (if this.onlyIcon then None else Some(this.closeButtonLocation, this.closeButtonSprite))
+                Some(this.iconLocation,this.iconSprite)
+                (if this.showsCloseButton then Some(this.closeButtonLocation, this.closeButtonSprite) else None)
                 ]).choose(id)
 
 type TabStripSprite<'id> when 'id : equality = {
@@ -239,16 +293,19 @@ type TabStripSprite<'id> when 'id : equality = {
     direction: TabDirection
     transparent: bool
     onlyIcons: bool
-    // space left of the first tab, painted opaque in leadingColor
+    closeButton: CloseButtonMode
+    // space left of the first tab
     leading: int
-    leadingColor: Color
     showNewTab: bool
     // (hover, captured) of the new tab button
     newTabState: bool * bool
     } with
 
     // rounded tabs sit side by side with a small gap instead of overlapping
-    member private this.tabOverlap = -float(Dpi.px 3)
+    member private this.tabOverlap =
+        // with many tabs the gaps shrink too: they never take more than half of the strip
+        let width = float(max 0 (this.size.width - this.leading - this.newTabSlot))
+        -(min (float(max 0 this.appearance.tabGap)) (width / 2.0 / float(max 1 this.count)))
     member private this.tabMaxLen = float(this.appearance.tabMaxWidth)
 
     member private this.tabSprite (tab:'id) = this.tabRecord(tab) :> ISprite
@@ -264,6 +321,7 @@ type TabStripSprite<'id> when 'id : equality = {
             appearance = this.appearance
             size = this.tabSize
             onlyIcon = this.onlyIcons
+            closeButton = this.closeButton
             direction = this.direction
             hover = 
                 match this.hover with
@@ -299,10 +357,6 @@ type TabStripSprite<'id> when 'id : equality = {
         let bounds = Rect(Pt(), this.size)
         use bgBrush = new SolidBrush(bgColor)
         do  gr.FillRectangle(bgBrush, bounds.Rectangle)
-        if this.leading > 0 then
-            use leadBrush = new SolidBrush(this.leadingColor)
-            // also under the first tab's rounded corners, which would otherwise let it show through
-            do gr.FillRectangle(leadBrush, Rectangle(0, 1, this.leading + Dpi.px 8, this.size.height - 1))
         img.img
 
     member private this.newTabGap = Dpi.px 4

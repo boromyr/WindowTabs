@@ -70,6 +70,8 @@ type HotKeyView() =
             toggle "autoHide" (settingsProperty "autoHide")
             toggle "tabsInTitleBar" (settingsProperty "tabsInTitleBar")
             toggle "showNewTabButton" (settingsProperty "showNewTabButton")
+            toggle "boldActiveTab" (settingsProperty "boldActiveTab")
+            card "closeButton" (settingsDropDown "closeButton" [("Always", FluentUI.text "CloseButtonAlways"); ("Hover", FluentUI.text "CloseButtonHover"); ("Never", FluentUI.text "CloseButtonNever")])
             FluentUI.settingCard (resources.GetString("Language")) (Some(resources.GetString("LanguageHint"))) (settingsDropDown "language" [("auto", FluentUI.text "LanguageAuto"); ("en", "English"); ("it", "Italiano"); ("es", "Español"); ("fr", "Français"); ("de", "Deutsch"); ("ja-JP", "日本語")])
             card "alignment" (settingsDropDown "alignment" [("Left", FluentUI.text "AlignLeft"); ("Center", FluentUI.text "AlignCenter"); ("Right", FluentUI.text "AlignRight")])
 

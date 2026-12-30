@@ -190,10 +190,10 @@
     <value>Fade out tabs on inactive windows</value>
   </data>
   <data name="Indent Flipped" xml:space="preserve">
-    <value>Indent Flipped</value>
+    <value>Indent (tabs inside the window)</value>
   </data>
   <data name="Indent Normal" xml:space="preserve">
-    <value>Indent Normal</value>
+    <value>Indent (tabs above the window or in the title bar)</value>
   </data>
   <data name="isTabbingEnabledForAllProcessesByDefault" xml:space="preserve">
     <value>Enable tabs for all programs by default</value>
@@ -461,5 +461,77 @@
   </data>
   <data name="AboutNotices" xml:space="preserve">
     <value>Third-party notices</value>
+  </data>
+  <data name="TabGap" xml:space="preserve">
+    <value>Space between tabs</value>
+  </data>
+  <data name="TabPadding" xml:space="preserve">
+    <value>Inner margin</value>
+  </data>
+  <data name="SectionBorder" xml:space="preserve">
+    <value>Border</value>
+  </data>
+  <data name="BorderWidth" xml:space="preserve">
+    <value>Thickness (0 = none)</value>
+  </data>
+  <data name="CornerRadius" xml:space="preserve">
+    <value>Corner radius</value>
+  </data>
+  <data name="boldActiveTab" xml:space="preserve">
+    <value>Bold title on the active tab</value>
+  </data>
+  <data name="closeButton" xml:space="preserve">
+    <value>Close button on tabs</value>
+  </data>
+  <data name="CloseButtonAlways" xml:space="preserve">
+    <value>Always</value>
+  </data>
+  <data name="CloseButtonHover" xml:space="preserve">
+    <value>On hover</value>
+  </data>
+  <data name="CloseButtonNever" xml:space="preserve">
+    <value>Never</value>
+  </data>
+  <data name="MenuTabColor" xml:space="preserve">
+    <value>Tab color</value>
+  </data>
+  <data name="ColorNone" xml:space="preserve">
+    <value>None</value>
+  </data>
+  <data name="ColorRed" xml:space="preserve">
+    <value>Red</value>
+  </data>
+  <data name="ColorOrange" xml:space="preserve">
+    <value>Orange</value>
+  </data>
+  <data name="ColorYellow" xml:space="preserve">
+    <value>Yellow</value>
+  </data>
+  <data name="ColorGreen" xml:space="preserve">
+    <value>Green</value>
+  </data>
+  <data name="ColorBlue" xml:space="preserve">
+    <value>Blue</value>
+  </data>
+  <data name="ColorPurple" xml:space="preserve">
+    <value>Purple</value>
+  </data>
+  <data name="ColorPink" xml:space="preserve">
+    <value>Pink</value>
+  </data>
+  <data name="ColorGray" xml:space="preserve">
+    <value>Gray</value>
+  </data>
+  <data name="TabEdgeMargin" xml:space="preserve">
+    <value>Margin from the window edges</value>
+  </data>
+  <data name="TabEdgeMargin_Description" xml:space="preserve">
+    <value>Also above the tabs when they are in the title bar</value>
+  </data>
+  <data name="Height_Description" xml:space="preserve">
+    <value>In the title bar, tabs are never higher than the bar itself</value>
+  </data>
+  <data name="Indent Flipped_Description" xml:space="preserve">
+    <value>Used when there is no room above the window, for example when it is maximized</value>
   </data>
 </root>

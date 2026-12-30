@@ -34,10 +34,16 @@ type TabStrip(monitor:ITabStripMonitor) as this =
     let transparentCell = Cell.create(true)
     let showInsideCell = Cell.create(false)
     let inTitleBarCell = Cell.create(false)
-    let leadingCell = Cell.create((0, Color.Transparent))
+    let leadingCell = Cell.create(0)
     let isInAltTabCell = Cell.create(false)
     let iconOnlyCell = Cell.create(false)
     let showNewTabCell = Cell.create(false)
+    let closeButtonCell = Cell.create(CloseAlways)
+    let boldActiveTabCell = Cell.create(false)
+    // one per combination of bold and italic; made once, as every redraw and mouse move needs them
+    let fonts =
+        use menuFont = Dpi.font SystemFonts.MenuFont
+        Array.init 4 (fun style -> new Font(menuFont, enum<FontStyle> style))
     let newTabHoverCell = Cell.create(false)
     let newTabCapturedCell = Cell.create(false)
     let alignmentMap = 
@@ -106,17 +112,19 @@ type TabStrip(monitor:ITabStripMonitor) as this =
     member private this.showInside = showInsideCell.value
 
     member private this.tsBase direction =
+        let boldTab = if boldActiveTabCell.value then zorderCell.value.tryHead else None
         {
             tabs = Map2(this.tabs.items.map <| fun tab ->
                 let ti = this.tabInfo(tab)
                 let tabInfo = {
                     bgColor = tabBgColor.value.tryFind(tab)
+                    color = ti.color
                     TabDisplayInfo.text = ti.text
                     icon = ti.iconSmall
                     textFont = 
-                        let font = Dpi.font SystemFonts.MenuFont
-                        if ti.isRenamed then Font(font, FontStyle.Italic) else font
-                    textBrush = SystemBrushes.MenuText
+                        let bold = if boldTab = Some tab then FontStyle.Bold else FontStyle.Regular
+                        let italic = if ti.isRenamed then FontStyle.Italic else FontStyle.Regular
+                        fonts.[int(bold ||| italic)]
                 }
                 tab,tabInfo
             )
@@ -129,9 +137,9 @@ type TabStrip(monitor:ITabStripMonitor) as this =
             direction = direction
             alignment = alignment.value.find direction
             onlyIcons = this.isIconOnly
+            closeButton = closeButtonCell.value
             transparent = this.transparent
-            leading = fst leadingCell.value
-            leadingColor = snd leadingCell.value
+            leading = leadingCell.value
             showNewTab = showNewTabCell.value
             newTabState = (newTabHoverCell.value, newTabCapturedCell.value)
             appearance =
@@ -358,6 +366,14 @@ type TabStrip(monitor:ITabStripMonitor) as this =
         with get() = showNewTabCell.value
         and set(value) = showNewTabCell.set(value)
 
+    member this.closeButton
+        with get() = closeButtonCell.value
+        and set(value) = closeButtonCell.set(value)
+
+    member this.boldActiveTab
+        with get() = boldActiveTabCell.value
+        and set(value) = boldActiveTabCell.set(value)
+
     member this.isShrunk
         with get() = isShrunkCell.value
         and set(newValue) = isShrunkCell.set(newValue)
@@ -374,6 +390,7 @@ type TabStrip(monitor:ITabStripMonitor) as this =
         tabInfoCell.value.tryFind(tab).def({
             text = ""
             isRenamed = false
+            color = None
             iconSmall = System.Drawing.SystemIcons.Application
             iconBig = System.Drawing.SystemIcons.Application
             preview = fun() -> Img(Sz(1,1))
@@ -423,7 +440,7 @@ type TabStrip(monitor:ITabStripMonitor) as this =
         try
             setIfChanged showInsideCell placement.showInside
             setIfChanged inTitleBarCell placement.inTitleBar
-            setIfChanged leadingCell (placement.leading, placement.leadingColor)
+            setIfChanged leadingCell placement.leading
             setIfChanged sizeCell placement.bounds.size
             setIfChanged locationCell placement.bounds.location
         finally Cell.endUpdate()

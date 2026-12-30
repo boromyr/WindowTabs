@@ -190,10 +190,10 @@
     <value>Estomper les onglets des fenêtres inactives</value>
   </data>
   <data name="Indent Flipped" xml:space="preserve">
-    <value>Retrait inversé</value>
+    <value>Retrait (onglets dans la fenêtre)</value>
   </data>
   <data name="Indent Normal" xml:space="preserve">
-    <value>Retrait normal</value>
+    <value>Retrait (onglets au-dessus de la fenêtre ou dans la barre de titre)</value>
   </data>
   <data name="isTabbingEnabledForAllProcessesByDefault" xml:space="preserve">
     <value>Activer les onglets pour tous les programmes par défaut</value>
@@ -461,5 +461,77 @@
   </data>
   <data name="AboutNotices" xml:space="preserve">
     <value>Mentions des tiers</value>
+  </data>
+  <data name="TabGap" xml:space="preserve">
+    <value>Espace entre les onglets</value>
+  </data>
+  <data name="TabPadding" xml:space="preserve">
+    <value>Marge intérieure</value>
+  </data>
+  <data name="SectionBorder" xml:space="preserve">
+    <value>Bordure</value>
+  </data>
+  <data name="BorderWidth" xml:space="preserve">
+    <value>Épaisseur (0 = aucune)</value>
+  </data>
+  <data name="CornerRadius" xml:space="preserve">
+    <value>Rayon des coins</value>
+  </data>
+  <data name="boldActiveTab" xml:space="preserve">
+    <value>Titre en gras sur l'onglet actif</value>
+  </data>
+  <data name="closeButton" xml:space="preserve">
+    <value>Bouton de fermeture sur les onglets</value>
+  </data>
+  <data name="CloseButtonAlways" xml:space="preserve">
+    <value>Toujours</value>
+  </data>
+  <data name="CloseButtonHover" xml:space="preserve">
+    <value>Au survol</value>
+  </data>
+  <data name="CloseButtonNever" xml:space="preserve">
+    <value>Jamais</value>
+  </data>
+  <data name="MenuTabColor" xml:space="preserve">
+    <value>Couleur de l'onglet</value>
+  </data>
+  <data name="ColorNone" xml:space="preserve">
+    <value>Aucune</value>
+  </data>
+  <data name="ColorRed" xml:space="preserve">
+    <value>Rouge</value>
+  </data>
+  <data name="ColorOrange" xml:space="preserve">
+    <value>Orange</value>
+  </data>
+  <data name="ColorYellow" xml:space="preserve">
+    <value>Jaune</value>
+  </data>
+  <data name="ColorGreen" xml:space="preserve">
+    <value>Vert</value>
+  </data>
+  <data name="ColorBlue" xml:space="preserve">
+    <value>Bleu</value>
+  </data>
+  <data name="ColorPurple" xml:space="preserve">
+    <value>Violet</value>
+  </data>
+  <data name="ColorPink" xml:space="preserve">
+    <value>Rose</value>
+  </data>
+  <data name="ColorGray" xml:space="preserve">
+    <value>Gris</value>
+  </data>
+  <data name="TabEdgeMargin" xml:space="preserve">
+    <value>Marge depuis les bords de la fenêtre</value>
+  </data>
+  <data name="TabEdgeMargin_Description" xml:space="preserve">
+    <value>Aussi au-dessus des onglets lorsqu'ils sont dans la barre de titre</value>
+  </data>
+  <data name="Height_Description" xml:space="preserve">
+    <value>Dans la barre de titre, les onglets ne dépassent pas la hauteur de la barre</value>
+  </data>
+  <data name="Indent Flipped_Description" xml:space="preserve">
+    <value>Utilisé quand il n'y a pas de place au-dessus de la fenêtre, par exemple si elle est agrandie</value>
   </data>
 </root>
