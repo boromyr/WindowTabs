@@ -43,7 +43,11 @@ type TabStrip(monitor:ITabStripMonitor) as this =
     // one per combination of bold and italic; made once, as every redraw and mouse move needs them
     let fonts =
         use menuFont = Dpi.font SystemFonts.MenuFont
-        Array.init 4 (fun style -> new Font(menuFont, enum<FontStyle> style))
+        // GDI+ does not handle variable fonts well (titles seen with their letters piled up after
+        // hours of running): use the static Segoe UI in place of its variable version
+        let name = menuFont.FontFamily.Name
+        let name = if name.StartsWith("Segoe UI Variable") then "Segoe UI" else name
+        Array.init 4 (fun style -> new Font(name, menuFont.Size, enum<FontStyle> style, menuFont.Unit))
     let newTabHoverCell = Cell.create(false)
     let newTabCapturedCell = Cell.create(false)
     let alignmentMap = 
