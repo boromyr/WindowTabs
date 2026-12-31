@@ -25,6 +25,11 @@ module RunAtStartup =
         if on then key.SetValue(valueName, sprintf "\"%s\"" Environment.ProcessPath)
         else key.DeleteValue(valueName, false)
 
+/// How the user is told about a settings problem; the tests replace it, so that no box shows up.
+module SettingsAlert =
+    let mutable show = fun (title:string) (message:string) ->
+        MessageBox.Show(message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning) |> ignore
+
 type Settings(isStandAlone) as this =
     let mutable cachedSettingsString = None
     let mutable cachedSettingsRec = None
@@ -83,7 +88,7 @@ type Settings(isStandAlone) as this =
             this.clearCaches()
         hasExistingSettings <- false
         let message = "The settings file could not be read, so the default settings are used.\n\nThe old file was kept as " + brokenPath + ".\n\nDetails: " + ex.Message
-        MessageBox.Show(message, "Settings Error", MessageBoxButtons.OK, MessageBoxIcon.Warning) |> ignore
+        SettingsAlert.show "Settings Error" message
 
     member this.settingsJson
         with get() =
@@ -205,7 +210,7 @@ type Settings(isStandAlone) as this =
                     Serialize.writeField appearance key value :?> TabAppearanceInfo
                 with ex ->
                     let errorMessage = "Error loading Appearance setting '" + key + "'. Using default value."
-                    MessageBox.Show(errorMessage, "Appearance Setting Error", MessageBoxButtons.OK, MessageBoxIcon.Warning) |> ignore
+                    SettingsAlert.show "Appearance Setting Error" errorMessage
                     appearance 
         }
 

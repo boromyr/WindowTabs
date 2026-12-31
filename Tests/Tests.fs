@@ -184,14 +184,15 @@ let settingsTests() =
     check "settings are saved and read back" <| fun () ->
         isettings.setValue("alignment", box "Right")
         (reload (File.ReadAllText(path))).alignment = "Right"
-    // the message box about it closes itself
-    use closer = new System.Threading.Timer((fun _ ->
-        let box = WinUserApi.FindWindow("#32770", "Settings Error")
-        if box <> IntPtr.Zero then WinUserApi.PostMessage(box, 0x0010, IntPtr.Zero, IntPtr.Zero) |> ignore), null, 200, 200)
+    // record the warnings instead of showing their message box
+    let alerts = System.Collections.Generic.List<string>()
+    SettingsAlert.show <- fun title _ -> alerts.Add(title)
     for name, text in ["empty", ""; "cut off", "{ \"alignment\": "; "wrong type", "{ \"autoHide\": \"maybe\" }"] do
         check ("a broken settings file is set aside: " + name) <| fun () ->
+            alerts.Clear()
             let read = reload text
             read.alignment = "Center" && File.ReadAllText(path + ".bad") = text && not (File.Exists(path))
+                && List.ofSeq alerts = ["Settings Error"]
     check "a listener that was disposed is not called" <| fun () ->
         let mutable calls = 0
         let listener = isettings.notifyValue "alignment" (fun _ -> calls <- calls + 1)
